@@ -1,0 +1,53 @@
+name: expense-tracker
+services:
+  expense-tracker:
+    image: ghcr.io/nikcich/expensetrackerv2:dev-163d23d
+    container_name: expense-tracker
+    restart: unless-stopped
+    ports:
+      - target: 8080
+        published: "8080"
+        protocol: tcp
+    environment:
+      - AUTH_USERNAME=
+      - AUTH_PASSWORD=
+    volumes:
+      - expense-data:/data
+    x-casaos:
+      envs:
+        - container: AUTH_USERNAME
+          description:
+            en_us: Username you will sign in with (required).
+        - container: AUTH_PASSWORD
+          description:
+            en_us: Password you will sign in with (required). Pick a long one; the app will not start without it.
+      ports:
+        - container: "8080"
+          description:
+            en_us: Web UI
+      volumes:
+        - container: /data
+          description:
+            en_us: Your transactions, settings and automatic backups.
+
+volumes:
+  expense-data:
+
+x-casaos:
+  architectures:
+    - amd64
+    - arm64
+  main: expense-tracker
+  author: nikcich
+  developer: nikcich
+  category: Finance
+  icon: https://raw.githubusercontent.com/nikcich/ExpenseTrackerV2/master/src/assets/logo.png
+  title:
+    en_us: Expense Tracker
+  tagline:
+    en_us: Private expense tracking, budgets and forecasts
+  description:
+    en_us: Import bank CSVs, categorize spending, set budgets, forecast cash flow and track net worth. Your data stays on your server in a single volume. Sign-in is required.
+  port_map: "8080"
+  index: /
+  scheme: http
