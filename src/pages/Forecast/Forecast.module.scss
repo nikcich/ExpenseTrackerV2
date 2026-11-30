@@ -155,23 +155,6 @@
   color: var(--fg-default);
 }
 
-.addBtn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  padding: 0.3rem 0.6rem;
-  border-radius: 0.5rem;
-  border: none;
-  background: transparent;
-  color: var(--accent-primary);
-  font-size: 0.85rem;
-  cursor: pointer;
-
-  &:hover {
-    background: var(--accent-primary-muted);
-  }
-}
-
 .planGrid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));

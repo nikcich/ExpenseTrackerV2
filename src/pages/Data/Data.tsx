@@ -1,27 +1,42 @@
 import { GenericPage } from "@/components/GenericPage/GenericPage";
-import { Tooltip } from "@/components/ui/tooltip";
-import {
-  useCustomCsvDefinitions,
-  useExpensesStore,
-  useImportHistory,
-} from "@/store/store";
-import type { DynamicCsvDefinition, PreviewResult, Response } from "@/types/types";
-import { Spinner } from "@chakra-ui/react";
-import { LuInfo } from "react-icons/lu";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCustomCsvDefinitions, useExpensesStore, useImportHistory } from "@/store/store";
+import type { DynamicCsvDefinition, PreviewResult } from "@/types/types";
+import { Button, Spinner } from "@chakra-ui/react";
+import { FiCheckCircle, FiChevronRight, FiFileText, FiUpload, FiX } from "react-icons/fi";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { format, parseISO, isValid } from "date-fns";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useExpenseTrackerService } from "@/services/ServiceProvider";
-import { useLocation } from "react-router-dom";
-import {
-  downloadExpensesCSV,
-  exportAllData,
-} from "@/utils/download";
+import { downloadExpensesCSV, exportAllData } from "@/utils/download";
 import { toaster } from "@/components/ui/toaster";
-import styles from "./Data.module.scss";
 import { NearbyShareCard } from "@/components/LocalShare/NearbyShareCard";
 import { AutomaticBackups } from "@/components/AutomaticBackups/AutomaticBackups";
+import { RecordList, RecordRow, RecordSection } from "@/components/RecordList/RecordList";
 import { importBackupWithUndo } from "@/utils/backup-import";
+import { setNavFilter } from "@/store/NavFilterStore";
+import { Pages } from "@/types/routes";
+import { CsvFormatEditor, type FormatDraft } from "./CsvFormatEditor";
+import styles from "./Data.module.scss";
 
-const emptyForm = (): Omit<DynamicCsvDefinition, "id"> => ({
+const NEW_FORMAT = "__new__";
+
+const BUILT_IN_LABELS: Record<string, string> = {
+  WellsFargo: "Wells Fargo",
+  WellsFargo2026: "Wells Fargo (2026)",
+  CapitalOne: "Capital One",
+  CapitalOneSavorOne: "Capital One SavorOne",
+  Amex: "American Express",
+  BankLeumi: "Bank Leumi",
+  Max: "Max",
+  NavyFederal: "Navy Federal",
+  ExpenseTrackerV1: "Expense Tracker (v1 export)",
+  ExpenseTrackerV2: "Expense Tracker export",
+  ExpenseTrackerBackup: "Expense Tracker backup",
+};
+
+const builtInLabel = (key: string) => BUILT_IN_LABELS[key] ?? key.replace(/([a-z])([A-Z0-9])/g, "$1 $2");
+
+const emptyForm = (): FormatDraft => ({
   name: "",
   hasHeaders: true,
   dateColumn: { index: 0, format: "%m/%d/%Y" },
@@ -32,205 +47,182 @@ const emptyForm = (): Omit<DynamicCsvDefinition, "id"> => ({
   creditDebitColumn: undefined,
 });
 
-const useFileOpener = (appendImportDate: (date: string) => void) => {
-  const service = useExpenseTrackerService();
-  const [loading, setLoading] = useState(false);
-  const [result, setResult] = useState<
-    Response<string[]> | Response<string> | null
-  >(null);
-  const [selectedFile, setSelectedFile] = useState<string | null>(null);
-  const [selectedFormat, setSelectedFormat] = useState<string | undefined>(
-    undefined
-  );
-  const { definitions } = useCustomCsvDefinitions();
+const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path;
 
-  const pickFile = useCallback(async () => {
-    setLoading(true);
-    setResult(null);
-    setSelectedFormat(undefined);
+const describeFormat = (def: DynamicCsvDefinition) =>
+  [
+    `date in column ${def.dateColumn.index + 1}`,
+    `description in ${def.descriptionColumn.index + 1}`,
+    `amount in ${def.amountColumn.index + 1}${def.amountColumn.inverted ? " (sign flipped)" : ""}`,
+    def.tagColumn ? `tags in ${def.tagColumn.index + 1}` : null,
+    def.groupColumn ? `group in ${def.groupColumn.index + 1}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
-    const file = (await service.openFileDialog({
-      multiple: false,
-      directory: false,
-    })) as string | null;
+type ImportOutcome = { ok: true; added: number | null; skipped: number | null; text: string } | { ok: false; text: string };
 
-    if (file) {
-      const customJson = definitions.length > 0 ? JSON.stringify(definitions) : undefined;
-      const res: Response<string[]> = await service.openCsvFromPath(file, customJson);
-      setSelectedFile(file);
-      setResult(res);
-    }
-
-    setLoading(false);
-  }, [service, definitions]);
-
-  const reset = useCallback(() => {
-    setResult(null);
-    setSelectedFile(null);
-    setSelectedFormat(undefined);
-  }, []);
-
-  const parseFile = useCallback(async () => {
-    if (!selectedFile || !selectedFormat) return;
-    setLoading(true);
-    const customJson = definitions.length > 0 ? JSON.stringify(definitions) : undefined;
-    const res = await service.parseCsvFromPath(selectedFile, selectedFormat, customJson);
-
-    if (res.status < 400 && res.message) {
-      appendImportDate(res.message.importDate);
-      setResult({ status: res.status, header: res.header, message: res.message.message });
-    } else {
-      setResult({ status: res.status, header: res.header, message: typeof res.message === "string" ? res.message : null });
-    }
-    setLoading(false);
-    if (res.status < 400) reset();
-  }, [selectedFile, selectedFormat, reset, definitions, appendImportDate, service]);
-
-  return {
-    loading,
-    result,
-    pickFile,
-    selectedFile,
-    selectedFormat,
-    setSelectedFormat,
-    parseFile,
-    reset,
-    definitions,
-  };
+const parseOutcome = (text: string): ImportOutcome => {
+  const m = text.match(/Added (\d+) entries, ignored (\d+) duplicate/);
+  return { ok: true, added: m ? Number(m[1]) : null, skipped: m ? Number(m[2]) : null, text };
 };
 
 export function Data() {
   const service = useExpenseTrackerService();
-  const { definitions, addDefinition, updateDefinition, removeDefinition } =
-    useCustomCsvDefinitions();
-
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { definitions, addDefinition, updateDefinition, removeDefinition } = useCustomCsvDefinitions();
   const { value: allStoreExpenses } = useExpensesStore();
   const { importHistory, setImportHistory } = useImportHistory();
+  const formatsRef = useRef<HTMLDivElement>(null);
 
-  const appendImportDate = useCallback(
-    (date: string) => {
-      setImportHistory([...(importHistory ?? []), date]);
-    },
-    [importHistory, setImportHistory]
-  );
+  const [importFile, setImportFile] = useState<string | null>(null);
+  const [matches, setMatches] = useState<string[] | null>(null);
+  const [selectedFormat, setSelectedFormat] = useState("");
+  const [importing, setImporting] = useState(false);
+  const [outcome, setOutcome] = useState<ImportOutcome | null>(null);
 
-  const {
-    loading,
-    result,
-    pickFile,
-    selectedFile,
-    selectedFormat,
-    setSelectedFormat,
-    parseFile,
-    reset,
-  } = useFileOpener(appendImportDate);
-
-  const [previewData, setPreviewData] = useState<string[][]>([]);
-  const [previewPath, setPreviewPath] = useState<string | null>(null);
-  const [previewLoading, setPreviewLoading] = useState(false);
-  const [form, setForm] = useState(emptyForm());
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [parseResults, setParseResults] = useState<PreviewResult[]>([]);
-  const [parseLoading, setParseLoading] = useState(false);
-  const [parsedSnapshot, setParsedSnapshot] = useState<{ form: string; path: string | null } | null>(null);
+  const [form, setForm] = useState<FormatDraft>(emptyForm());
+  const [sampleData, setSampleData] = useState<string[][]>([]);
+  const [samplePath, setSamplePath] = useState<string | null>(null);
+  const [sampleLoading, setSampleLoading] = useState(false);
+  const [testResults, setTestResults] = useState<PreviewResult[]>([]);
+  const [testLoading, setTestLoading] = useState(false);
+  const [testedSnapshot, setTestedSnapshot] = useState<string | null>(null);
 
-  const location = useLocation();
+  const customJson = definitions.length > 0 ? JSON.stringify(definitions) : undefined;
+  const lastImport = importHistory && importHistory.length > 0 ? importHistory[importHistory.length - 1] : null;
+
+  const chooseImportFile = useCallback(async () => {
+    const picked = (await service.openFileDialog({
+      multiple: false,
+      directory: false,
+      filters: [{ name: "CSV", extensions: ["csv"] }],
+    })) as string | null;
+    if (!picked) return;
+    setOutcome(null);
+    setImportFile(picked);
+    setImporting(true);
+    const res = await service.openCsvFromPath(picked, customJson);
+    setImporting(false);
+    const keys = res.status < 400 && Array.isArray(res.message) ? res.message : [];
+    setMatches(keys);
+    setSelectedFormat(keys.length === 1 ? keys[0] : "");
+  }, [service, customJson]);
 
   useEffect(() => {
     if (location.state?.csvImport) {
-      pickFile();
+      chooseImportFile();
       window.history.replaceState({}, "");
     }
-  }, [pickFile]);
+  }, [chooseImportFile]);
 
-  const isStale = useMemo(() => {
-    if (!parsedSnapshot || parseResults.length === 0) return false;
-    return parsedSnapshot.form !== JSON.stringify(form) || parsedSnapshot.path !== previewPath;
-  }, [parsedSnapshot, parseResults.length, form, previewPath]);
+  const clearImport = () => {
+    setImportFile(null);
+    setMatches(null);
+    setSelectedFormat("");
+  };
 
-  const handlePreview = useCallback(async () => {
-    setPreviewLoading(true);
-    try {
-      const path = await service.openFileDialog({
-        multiple: false,
-        directory: false,
-        filters: [{ name: "CSV", extensions: ["csv"] }],
-      });
-      if (!path) {
-        setPreviewLoading(false);
-        return;
-      }
-      const filePath = typeof path === "string" ? path : path[0];
-      setPreviewPath(filePath);
-      const res = await service.readCsvPreview(filePath, 10);
-      setPreviewData(res.message ?? []);
-    } catch {
-      setPreviewData([]);
-      setPreviewPath(null);
-    }
-    setPreviewLoading(false);
-  }, [service]);
-
-  const handleSave = useCallback(() => {
-    if (!form.name) return;
-    if (editingId) {
-      updateDefinition({ ...form, id: editingId } as DynamicCsvDefinition);
+  const runImport = useCallback(async () => {
+    if (!importFile || !selectedFormat) return;
+    setImporting(true);
+    const res = await service.parseCsvFromPath(importFile, selectedFormat, customJson);
+    setImporting(false);
+    if (res.status < 400 && res.message) {
+      setImportHistory([...(importHistory ?? []), res.message.importDate]);
+      setOutcome(parseOutcome(res.message.message));
+      clearImport();
     } else {
-      addDefinition({ ...form, id: crypto.randomUUID() } as DynamicCsvDefinition);
+      setOutcome({ ok: false, text: res.header });
     }
-    setForm(emptyForm());
-    setEditingId(null);
-  }, [form, editingId, addDefinition, updateDefinition]);
+  }, [importFile, selectedFormat, service, customJson, importHistory, setImportHistory]);
 
-  const handleEdit = useCallback(
-    (def: DynamicCsvDefinition) => {
-      setForm({
-        name: def.name,
-        hasHeaders: def.hasHeaders,
-        dateColumn: { ...def.dateColumn },
-        descriptionColumn: { ...def.descriptionColumn },
-        amountColumn: { ...def.amountColumn },
-        tagColumn: def.tagColumn ? { ...def.tagColumn } : undefined,
-        groupColumn: def.groupColumn ? { ...def.groupColumn } : undefined,
-        creditDebitColumn: def.creditDebitColumn
-          ? { ...def.creditDebitColumn }
-          : undefined,
-      });
-      setEditingId(def.id);
+  const loadSample = useCallback(
+    async (path: string) => {
+      setSampleLoading(true);
+      try {
+        const res = await service.readCsvPreview(path, 12);
+        setSamplePath(path);
+        setSampleData(res.message ?? []);
+        setTestResults([]);
+        setTestedSnapshot(null);
+      } catch {
+        setSampleData([]);
+        setSamplePath(null);
+      }
+      setSampleLoading(false);
     },
-    []
+    [service],
   );
 
-  const handleCancel = useCallback(() => {
-    setForm(emptyForm());
-    setEditingId(null);
-  }, []);
+  const pickSample = useCallback(async () => {
+    const picked = await service.openFileDialog({
+      multiple: false,
+      directory: false,
+      filters: [{ name: "CSV", extensions: ["csv"] }],
+    });
+    if (!picked) return;
+    await loadSample(typeof picked === "string" ? picked : picked[0]);
+  }, [service, loadSample]);
 
-  const handleParsePreview = useCallback(async () => {
-    if (!previewPath) return;
-    setParseLoading(true);
-    try {
-      const defJson = JSON.stringify({ ...form, id: "preview" });
-      const res = await service.previewCsvParse(previewPath, defJson);
-      setParseResults(res.message ?? []);
-      setParsedSnapshot({ form: JSON.stringify(form), path: previewPath });
-    } catch {
-      setParseResults([]);
+  const startNewFormat = useCallback(
+    async (fromFile?: string) => {
+      setForm(emptyForm());
+      setEditingId(NEW_FORMAT);
+      setTestResults([]);
+      setTestedSnapshot(null);
+      if (fromFile) await loadSample(fromFile);
+      formatsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    },
+    [loadSample],
+  );
+
+  const toggleFormat = (def: DynamicCsvDefinition) => {
+    if (editingId === def.id) {
+      setEditingId(null);
+      return;
     }
-    setParseLoading(false);
-  }, [previewPath, form, service]);
+    const { id: _id, ...rest } = def;
+    setForm(structuredClone(rest));
+    setEditingId(def.id);
+    setTestResults([]);
+    setTestedSnapshot(null);
+  };
+
+  const saveFormat = () => {
+    if (!form.name.trim()) return;
+    if (editingId === NEW_FORMAT) addDefinition({ ...form, id: crypto.randomUUID() } as DynamicCsvDefinition);
+    else if (editingId) updateDefinition({ ...form, id: editingId } as DynamicCsvDefinition);
+    toaster.create({ title: editingId === NEW_FORMAT ? "Format saved" : "Format updated", type: "success" });
+    setEditingId(null);
+  };
+
+  const testFormat = useCallback(async () => {
+    if (!samplePath) return;
+    setTestLoading(true);
+    try {
+      const res = await service.previewCsvParse(samplePath, JSON.stringify({ ...form, id: "preview" }));
+      setTestResults(res.message ?? []);
+      setTestedSnapshot(JSON.stringify({ form, samplePath }));
+    } catch {
+      setTestResults([]);
+    }
+    setTestLoading(false);
+  }, [samplePath, form, service]);
+
+  const testStale = useMemo(
+    () => testResults.length > 0 && testedSnapshot !== JSON.stringify({ form, samplePath }),
+    [testResults.length, testedSnapshot, form, samplePath],
+  );
 
   const handleExportCsv = useCallback(async () => {
     const path = await downloadExpensesCSV(allStoreExpenses);
     if (path) {
       toaster.create({
         title: "CSV exported",
-        description: "File saved successfully",
         type: "success",
-        action: {
-          label: "Open folder",
-          onClick: () => service.revealItemInDir(path),
-        },
+        action: { label: "Show in folder", onClick: () => service.revealItemInDir(path) },
       });
     }
   }, [allStoreExpenses, service]);
@@ -238,118 +230,158 @@ export function Data() {
   const handleExportBackup = useCallback(async () => {
     try {
       const path = await exportAllData();
-      if (path) {
-        toaster.create({
-          title: "Export complete",
-          description: `Saved to ${path}`,
-          type: "success",
-        });
-      }
+      if (path) toaster.create({ title: "Backup saved", description: path, type: "success" });
     } catch (e) {
-      toaster.create({
-        title: "Export failed",
-        description: String(e),
-        type: "error",
-      });
+      toaster.create({ title: "Export failed", description: String(e), type: "error" });
     }
   }, []);
 
-  const maxCols =
-    previewData.length > 0
-      ? Math.max(...previewData.map((r) => r.length))
-      : 0;
+  const viewImported = () => {
+    setNavFilter([], "Data · Import");
+    navigate(Pages.TableView);
+  };
+
+  const detected = (matches ?? []).filter((k) => !definitions.some((d) => d.id === k));
+  const custom = (matches ?? []).filter((k) => definitions.some((d) => d.id === k));
+
+  const editorProps = {
+    draft: form,
+    onChange: setForm,
+    sampleData,
+    samplePath,
+    sampleLoading,
+    onPickSample: pickSample,
+    testResults,
+    testLoading,
+    testStale,
+    onTest: testFormat,
+    onSave: saveFormat,
+    onCancel: () => setEditingId(null),
+  };
 
   return (
     <GenericPage title="Data" hasRange={false} needsData={false}>
       <div className={styles.page}>
-        {previewLoading && (
-          <div className={styles.loadingOverlay}>
-            <Spinner size="xl" color="var(--fg-info)" />
-            <span className={styles.loadingText}>Reading CSV...</span>
-          </div>
-        )}
-
-        <div className={styles.section}>
+        <section className={styles.importCard}>
           <div className={styles.importHeader}>
-            <span className={styles.sectionTitle}>CSV Import</span>
-            {selectedFile && (
-              <button className={styles.btn} onClick={reset}>
-                Clear
-              </button>
-            )}
-          </div>
-
-          {result && (
-            <div
-              className={`${styles.alert} ${result.status >= 400 ? styles.alertError : styles.alertSuccess}`}
-            >
-              <span>{result.header}</span>
-              <span className={styles.alertMessage}>
-                {typeof result.message === "string"
-                  ? result.message
-                  : Array.isArray(result.message)
-                    ? result.message.join(", ")
-                    : ""}
+            <div className={styles.importHeading}>
+              <span className={styles.importTitle}>Import transactions</span>
+              <span className={styles.importSubtitle}>
+                Add a CSV export from your bank. Transactions you've already imported are skipped automatically.
+                {lastImport && isValid(parseISO(lastImport)) ? ` Last import: ${format(parseISO(lastImport), "MMM d, yyyy")}.` : ""}
               </span>
             </div>
-          )}
+          </div>
 
-          {loading ? (
-            <span className={styles.loadingText}>Loading...</span>
-          ) : !selectedFile ? (
-            <button className={styles.previewBtn} onClick={pickFile}>
-              Select CSV File
-            </button>
-          ) : (
-            <div className={styles.formatRow}>
-              <div className={styles.formatField}>
-                <span className={styles.fieldLabel}>CSV Format</span>
-                <select
-                  className={styles.fieldInput}
-                  value={selectedFormat}
-                  onChange={(e) => setSelectedFormat(e.target.value)}
-                >
-                  <option value="">Choose format...</option>
-                  {Array.isArray(result?.message)
-                    ? result.message.map((key) => {
-                        const customDef = definitions.find((d) => d.id === key);
-                        const label = customDef?.name ?? key;
-                        return (
-                          <option key={key} value={key}>
-                            {label}
-                          </option>
-                        );
-                      })
-                    : null}
-                </select>
-              </div>
-              <button
-                className={styles.parseBtn}
-                disabled={!selectedFormat}
-                onClick={parseFile}
-              >
-                Parse
+          {outcome && (
+            <div className={outcome.ok ? styles.outcomeOk : styles.outcomeError}>
+              {outcome.ok && <FiCheckCircle />}
+              <span className={styles.outcomeText}>
+                {outcome.ok && outcome.added !== null
+                  ? `Imported ${outcome.added.toLocaleString()} ${outcome.added === 1 ? "transaction" : "transactions"}${
+                      outcome.skipped ? ` · ${outcome.skipped.toLocaleString()} already here` : ""
+                    }`
+                  : outcome.text}
+              </span>
+              {outcome.ok && (
+                <button className={styles.linkBtn} onClick={viewImported}>
+                  View in Transactions <FiChevronRight />
+                </button>
+              )}
+              <button className={styles.iconBtn} onClick={() => setOutcome(null)} aria-label="Dismiss">
+                <FiX />
               </button>
             </div>
           )}
-        </div>
+
+          {!importFile ? (
+            <button className={styles.dropButton} onClick={chooseImportFile}>
+              <FiUpload />
+              <span>Choose a CSV file…</span>
+            </button>
+          ) : (
+            <div className={styles.importForm}>
+              <div className={styles.fileChip}>
+                <FiFileText />
+                <span className={styles.fileChipName}>{fileName(importFile)}</span>
+                <button className={styles.iconBtn} onClick={clearImport} aria-label="Remove file">
+                  <FiX />
+                </button>
+              </div>
+
+              {importing && matches === null ? (
+                <span className={styles.muted}>
+                  <Spinner size="xs" /> Reading file…
+                </span>
+              ) : matches && matches.length > 0 ? (
+                <div className={styles.importRow}>
+                  <label className={styles.formatField}>
+                    <span className={styles.fieldLabel}>Which bank or format is this?</span>
+                    <select
+                      className={styles.select}
+                      value={selectedFormat}
+                      onChange={(e) => setSelectedFormat(e.target.value)}
+                    >
+                      <option value="">Choose a format…</option>
+                      {detected.length > 0 && (
+                        <optgroup label="Detected">
+                          {detected.map((k) => (
+                            <option key={k} value={k}>
+                              {builtInLabel(k)}
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
+                      {custom.length > 0 && (
+                        <optgroup label="Your formats">
+                          {custom.map((k) => (
+                            <option key={k} value={k}>
+                              {definitions.find((d) => d.id === k)?.name ?? k}
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
+                    </select>
+                  </label>
+                  <Button colorPalette="blue" onClick={runImport} disabled={!selectedFormat} loading={importing} loadingText="Importing…">
+                    Import
+                  </Button>
+                </div>
+              ) : (
+                <div className={styles.noMatch}>
+                  <span>
+                    No saved format matches this file. Create one by telling the app which column holds the date,
+                    description and amount.
+                  </span>
+                  <Button size="sm" variant="outline" onClick={() => startNewFormat(importFile)}>
+                    Create a format from this file
+                  </Button>
+                </div>
+              )}
+              {matches && matches.length > 0 && (
+                <button className={styles.subtleLink} onClick={() => startNewFormat(importFile)}>
+                  Not listed? Create a format from this file
+                </button>
+              )}
+            </div>
+          )}
+        </section>
 
         <div className={styles.section}>
-          <span className={styles.sectionTitle}>Export & Backup</span>
+          <span className={styles.sectionTitle}>Export & backup</span>
           <span className={styles.emptyText}>
-            Export all expenses to CSV, back up the full dataset to JSON, or
-            import a previous backup. Importing saves your current data first,
-            so you can undo it.
+            Export transactions to CSV, or back up everything to a single file. Importing a backup saves your current
+            data first, so you can undo it.
           </span>
           <div className={styles.actionsRow}>
-            <button className={styles.primaryBtn} onClick={handleExportCsv}>
-              Export CSV
+            <button className={styles.btn} onClick={handleExportCsv}>
+              Export transactions (CSV)
             </button>
-            <button className={styles.primaryBtn} onClick={handleExportBackup}>
-              Export Full Backup
+            <button className={styles.btn} onClick={handleExportBackup}>
+              Export full backup
             </button>
             <button className={styles.btn} onClick={importBackupWithUndo}>
-              Import Backup…
+              Import backup…
             </button>
           </div>
           <AutomaticBackups />
@@ -357,350 +389,39 @@ export function Data() {
 
         <NearbyShareCard />
 
-        <div className={styles.section}>
-          <span className={styles.sectionTitle}>CSV Preview</span>
-          <button className={styles.previewBtn} onClick={handlePreview}>
-            {previewLoading ? "Loading..." : "Select CSV File"}
-          </button>
-          {previewData.length > 0 && (
-            <div className={styles.tableScroll}>
-              <table className={styles.previewTable}>
-                <thead>
-                  <tr>
-                    <th></th>
-                    {Array.from({ length: maxCols }, (_, i) => (
-                      <th key={i} className={styles.indexCell}>
-                        Col {i}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {previewData.map((row, rowIdx) => (
-                    <tr key={rowIdx}>
-                      <td className={styles.indexCell}>Row {rowIdx}</td>
-                      {Array.from({ length: maxCols }, (_, colIdx) => (
-                        <td key={colIdx}>{row[colIdx] ?? ""}</td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-
-        <div className={styles.section}>
-          <span className={styles.sectionTitle}>
-            {editingId ? "Edit Format" : "New Format"}
-          </span>
-
-          <div className={styles.formGrid}>
-            <div className={styles.field}>
-              <span className={styles.fieldLabel}>Name</span>
-              <input
-                className={styles.fieldInput}
-                type="text"
-                value={form.name}
-                onChange={(e) => setForm({ ...form, name: e.target.value })}
-                placeholder="e.g. My Bank CSV"
-              />
-            </div>
-
-            <div className={styles.field}>
-              <span className={styles.fieldLabel}>Date Column Index</span>
-              <input
-                className={styles.fieldInput}
-                type="number"
-                min="0"
-                value={form.dateColumn.index}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    dateColumn: { ...form.dateColumn, index: Number(e.target.value) },
-                  })
-                }
-              />
-            </div>
-
-            <div className={styles.field}>
-              <span className={styles.fieldLabel}>Date Format</span>
-              <input
-                className={styles.fieldInput}
-                type="text"
-                value={form.dateColumn.format}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    dateColumn: { ...form.dateColumn, format: e.target.value },
-                  })
-                }
-                placeholder="%m/%d/%Y"
-              />
-            </div>
-
-            <div className={styles.field}>
-              <span className={styles.fieldLabel}>Description Column</span>
-              <input
-                className={styles.fieldInput}
-                type="number"
-                min="0"
-                value={form.descriptionColumn.index}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    descriptionColumn: { index: Number(e.target.value) },
-                  })
-                }
-              />
-            </div>
-
-            <div className={styles.field}>
-              <span className={styles.fieldLabel}>Amount Column</span>
-              <input
-                className={styles.fieldInput}
-                type="number"
-                min="0"
-                value={form.amountColumn.index}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    amountColumn: { ...form.amountColumn, index: Number(e.target.value) },
-                  })
-                }
-              />
-            </div>
-
-            <div className={styles.field}>
-              <span className={styles.fieldLabel}>Tag Column (optional)</span>
-              <input
-                className={styles.fieldInput}
-                type="number"
-                min="0"
-                value={form.tagColumn?.index ?? ""}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    tagColumn: e.target.value
-                      ? { index: Number(e.target.value) }
-                      : undefined,
-                  })
-                }
-                placeholder="None"
-              />
-            </div>
-
-            <div className={styles.field}>
-              <span className={styles.fieldLabel}>
-                Group Column (optional)
-                <Tooltip content="Optional column assigning each row to a group (e.g. a trip or project name). Empty cells are fine — the row just gets no group.">
-                  <span className={styles.infoIcon}><LuInfo size={13} /></span>
-                </Tooltip>
-              </span>
-              <input
-                className={styles.fieldInput}
-                type="number"
-                min="0"
-                value={form.groupColumn?.index ?? ""}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    groupColumn: e.target.value
-                      ? { index: Number(e.target.value) }
-                      : undefined,
-                  })
-                }
-                placeholder="None"
-              />
-            </div>
-
-            <div className={styles.field}>
-              <span className={styles.fieldLabel}>
-                Credit/Debit Column (optional)
-                <Tooltip content="Some banks have a column indicating Credit or Debit per row. Set this to that column index, and set the Credit Value to the string that means credit (e.g. 'Credit'). The parser will negate the amount for credit rows.">
-                  <span className={styles.infoIcon}><LuInfo size={13} /></span>
-                </Tooltip>
-              </span>
-              <input
-                className={styles.fieldInput}
-                type="number"
-                min="0"
-                value={form.creditDebitColumn?.index ?? ""}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    creditDebitColumn: e.target.value
-                      ? {
-                          index: Number(e.target.value),
-                          creditQuery: form.creditDebitColumn?.creditQuery ?? "Credit",
-                        }
-                      : undefined,
-                  })
-                }
-                placeholder="None"
-              />
-            </div>
-
-            {form.creditDebitColumn && (
-              <div className={styles.field}>
-                <span className={styles.fieldLabel}>
-                  Credit Value
-                  <Tooltip content="The exact text in your Credit/Debit column that means the row is a credit (money in). When matched, the parser negates the amount. Check your CSV — it might be 'Credit', 'CREDIT', 'CR', 'ACH Credit', etc.">
-                    <span className={styles.infoIcon}><LuInfo size={13} /></span>
-                  </Tooltip>
-                </span>
-                <input
-                  className={styles.fieldInput}
-                  type="text"
-                  value={form.creditDebitColumn.creditQuery}
-                  onChange={(e) =>
-                    setForm({
-                      ...form,
-                      creditDebitColumn: form.creditDebitColumn
-                        ? { ...form.creditDebitColumn, creditQuery: e.target.value }
-                        : undefined,
-                    })
-                  }
-                  placeholder="Credit"
-                />
-              </div>
-            )}
-
-            <div className={styles.checkboxRow}>
-              <input
-                type="checkbox"
-                checked={form.hasHeaders}
-                onChange={(e) => setForm({ ...form, hasHeaders: e.target.checked })}
-              />
-              <span className={styles.checkboxLabel}>Has Headers</span>
-            </div>
-
-            <div className={styles.checkboxRow}>
-              <input
-                type="checkbox"
-                checked={form.amountColumn.inverted}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    amountColumn: { ...form.amountColumn, inverted: e.target.checked },
-                  })
-                }
-              />
-              <span className={styles.checkboxLabel}>Inverted Amount Sign</span>
-            </div>
-          </div>
-
-          <div className={styles.actionsRow}>
-            <button className={styles.primaryBtn} onClick={handleSave} disabled={!form.name.trim()}>
-              {editingId ? "Update Format" : "Save Format"}
-            </button>
-            {editingId && (
-              <button className={styles.btn} onClick={handleCancel}>
-                Cancel
-              </button>
-            )}
-            {previewData.length > 0 && (
-              <button
-                className={styles.primaryBtn}
-                onClick={handleParsePreview}
-                disabled={parseLoading || !form.name}
-              >
-                {parseLoading ? "Parsing..." : "Run Preview"}
-              </button>
-            )}
-          </div>
-
-          {parseResults.length > 0 && (
-            <>
-              <div className={styles.parseSummary}>
-                <span>
-                  {parseResults.filter((r) => r.expense).length}/{parseResults.length} rows parsed successfully
-                </span>
-                {isStale && <span className={styles.staleBadge}>STALE — form or file changed</span>}
-              </div>
-              <div className={styles.tableScroll}>
-                <table className={styles.previewTable}>
-                  <thead>
-                    <tr>
-                      <th className={styles.indexCell}>Row</th>
-                      <th>Date</th>
-                      <th>Description</th>
-                      <th>Amount</th>
-                      <th>Tags</th>
-                      <th>Group</th>
-                      <th>Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {parseResults.map((result) => (
-                      <tr
-                        key={result.row}
-                        className={result.error ? styles.errorRow : undefined}
-                      >
-                        <td className={styles.indexCell}>{result.row}</td>
-                        {result.expense ? (
-                          <>
-                            <td>{result.expense.date}</td>
-                            <td>{result.expense.description}</td>
-                            <td>${result.expense.amount.toFixed(2)}</td>
-                            <td>{result.expense.tags.join(", ")}</td>
-                            <td>{result.expense.group ?? ""}</td>
-                            <td className={styles.okBadge}>OK</td>
-                          </>
-                        ) : (
-                          <td colSpan={6} className={styles.errorText}>
-                            {result.error}
-                          </td>
-                        )}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </>
-          )}
-        </div>
-
-        <div className={styles.section}>
-          <span className={styles.sectionTitle}>Saved Custom Formats</span>
-          {definitions.length === 0 ? (
-            <span className={styles.emptyText}>
-              No custom formats defined yet.
-            </span>
-          ) : (
-            definitions.map((def) => (
-              <div key={def.id} className={styles.savedItem}>
-                <div>
-                  <div className={styles.savedItemName}>{def.name}</div>
-                  <div className={styles.savedItemMeta}>
-                    Date: col {def.dateColumn.index} ({def.dateColumn.format}) |
-                    Desc: col {def.descriptionColumn.index} | Amount: col{" "}
-                    {def.amountColumn.index}
-                    {def.amountColumn.inverted ? " (inverted)" : ""}
-                    {def.tagColumn ? ` | Tag: col ${def.tagColumn.index}` : ""}
-                    {def.groupColumn ? ` | Group: col ${def.groupColumn.index}` : ""}
-                    {def.creditDebitColumn
-                      ? ` | C/D: col ${def.creditDebitColumn.index} ("${def.creditDebitColumn.creditQuery}")`
-                      : ""}
-                  </div>
-                </div>
-                <div className={styles.savedItemActions}>
-                  <button
-                    className={styles.btn}
-                    onClick={() => handleEdit(def)}
-                  >
-                    Edit
-                  </button>
-                  <button
-                    className={styles.deleteBtn}
-                    onClick={() => removeDefinition(def.id)}
-                  >
-                    Delete
-                  </button>
-                </div>
-              </div>
-            ))
-          )}
+        <div ref={formatsRef}>
+          <RecordSection
+            title="CSV formats"
+            description="Tell the app how to read your bank's CSV files. Built-in formats for common banks are detected automatically."
+            addLabel="Add format"
+            onAdd={() => startNewFormat()}
+          >
+            <RecordList empty="No custom formats yet.">
+              {editingId === NEW_FORMAT && (
+                <RecordRow title="New format" expanded onToggle={() => setEditingId(null)}>
+                  <CsvFormatEditor {...editorProps} isNew />
+                </RecordRow>
+              )}
+              {definitions.map((def) => (
+                <RecordRow
+                  key={def.id}
+                  title={def.name}
+                  summary={describeFormat(def)}
+                  expanded={editingId === def.id}
+                  onToggle={() => toggleFormat(def)}
+                >
+                  <CsvFormatEditor
+                    {...editorProps}
+                    isNew={false}
+                    onDelete={() => {
+                      removeDefinition(def.id);
+                      setEditingId(null);
+                    }}
+                  />
+                </RecordRow>
+              ))}
+            </RecordList>
+          </RecordSection>
         </div>
       </div>
     </GenericPage>

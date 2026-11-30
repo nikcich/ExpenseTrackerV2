@@ -1,6 +1,5 @@
 import { useMemo, useState, useCallback, useRef, useEffect } from "react";
 import { addMonths, addDays, differenceInCalendarDays, format, isAfter, parseISO, isValid } from "date-fns";
-import { FiPlus } from "react-icons/fi";
 import {
   CashFlowEvent,
   PayPeriod,
@@ -14,7 +13,7 @@ import { formatCurrency } from "@/utils/utils";
 import { INCOME_GROUP, SAVINGS_GROUP } from "@/utils/expense-utils";
 import { GenericPage } from "@/components/GenericPage/GenericPage";
 import { LineChart } from "@/components/charts/LineChart";
-import { NumberInput } from "@/components/RecordList/RecordList";
+import { NumberInput, RecordList, RecordSection } from "@/components/RecordList/RecordList";
 import { ExpenseRuleRow, IncomeRuleRow } from "./ForecastRules";
 import styles from "./Forecast.module.scss";
 
@@ -288,61 +287,51 @@ export function Forecast() {
           </div>
         </section>
 
-        <section className={styles.section}>
-          <div className={styles.sectionHeader}>
-            <span className={styles.sectionTitle}>Income</span>
-            <button className={styles.addBtn} onClick={addIncome}>
-              <FiPlus /> Add income
-            </button>
-          </div>
-          {incomeStreams.length === 0 ? (
-            <span className={styles.emptyNote}>Paychecks and other money coming in.</span>
-          ) : (
-            <div className={styles.ruleList}>
-              {incomeStreams.map((stream, i) => (
-                <IncomeRuleRow
-                  key={i}
-                  rule={stream}
-                  expanded={isOpen("income", i)}
-                  onToggle={() => toggle("income", i)}
-                  onChange={(field, value) => updateIncome(i, field, value)}
-                  onDelete={() => removeIncome(i)}
-                />
-              ))}
-            </div>
-          )}
-        </section>
+        <RecordSection
+          title="Income"
+          description="Paychecks and other money coming in."
+          addLabel="Add income"
+          onAdd={addIncome}
+        >
+          <RecordList empty="No income yet — add your paycheck to get started.">
+            {incomeStreams.map((stream, i) => (
+              <IncomeRuleRow
+                key={i}
+                rule={stream}
+                expanded={isOpen("income", i)}
+                onToggle={() => toggle("income", i)}
+                onChange={(field, value) => updateIncome(i, field, value)}
+                onDelete={() => removeIncome(i)}
+              />
+            ))}
+          </RecordList>
+        </RecordSection>
 
-        <section className={styles.section}>
-          <div className={styles.sectionHeader}>
-            <span className={styles.sectionTitle}>Expenses</span>
-            <button className={styles.addBtn} onClick={addExpense}>
-              <FiPlus /> Add expense
-            </button>
-          </div>
-          {expenses.length === 0 ? (
-            <span className={styles.emptyNote}>Rent, bills, subscriptions and other regular costs.</span>
-          ) : (
-            <div className={styles.ruleList}>
-              {expenses.map((exp, i) => (
-                <ExpenseRuleRow
-                  key={i}
-                  rule={exp}
-                  tagListId={TAG_LIST_ID}
-                  expanded={isOpen("expense", i)}
-                  onToggle={() => toggle("expense", i)}
-                  onChange={(field, value) => updateExpense(i, field, value)}
-                  onDelete={() => removeExpense(i)}
-                />
-              ))}
-            </div>
-          )}
+        <RecordSection
+          title="Expenses"
+          description="Rent, bills, subscriptions and other regular costs."
+          addLabel="Add expense"
+          onAdd={addExpense}
+        >
+          <RecordList empty="No regular expenses yet.">
+            {expenses.map((exp, i) => (
+              <ExpenseRuleRow
+                key={i}
+                rule={exp}
+                tagListId={TAG_LIST_ID}
+                expanded={isOpen("expense", i)}
+                onToggle={() => toggle("expense", i)}
+                onChange={(field, value) => updateExpense(i, field, value)}
+                onDelete={() => removeExpense(i)}
+              />
+            ))}
+          </RecordList>
           <datalist id={TAG_LIST_ID}>
             {nameOptions.map((t) => (
               <option key={t} value={t} />
             ))}
           </datalist>
-        </section>
+        </RecordSection>
 
         {hasRules && series.x.length > 1 && (
           <section className={styles.section}>

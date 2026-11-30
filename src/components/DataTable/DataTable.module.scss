@@ -80,12 +80,10 @@ $grid-columns: 50px 130px 150px 150px 1fr 100px;
 
 .bodyTable {
   position: absolute;
-  top: 0;
   left: 0;
   width: 100%;
   table-layout: fixed;
   border-collapse: collapse;
-  will-change: transform;
 }
 
 .bodyTable tbody {

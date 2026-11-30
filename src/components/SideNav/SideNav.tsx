@@ -2,14 +2,13 @@ import styles from "./SideNav.module.scss";
 import { useNavigate, useLocation } from "react-router-dom";
 import cx from "classnames";
 import { useEffect, useRef, useState } from "react";
-import { IoSettingsOutline } from "react-icons/io5";
 import type { IconType } from "react-icons";
-import { FiChevronRight, FiChevronLeft, FiChevronUp, FiChevronDown } from "react-icons/fi";
+import { LuChevronDown, LuChevronUp, LuPanelLeftClose, LuPanelLeftOpen, LuSettings } from "react-icons/lu";
 import { Tooltip } from "@/components/ui/tooltip";
 import { enableOverlay, Overlay } from "@/store/OverlayStore";
 import { useSettingsStore, setSettingsStore } from "@/store/SettingsStore";
 import { useHasRsuData, useHasSsdiData } from "@/store/store";
-import { NAV_SECTIONS, type NavItem } from "@/types/nav";
+import { NAV_FOOTER_ITEMS, NAV_SECTIONS, type NavItem } from "@/types/nav";
 
 const SCROLL_STEP_FACTOR = 0.85;
 
@@ -109,21 +108,19 @@ export function SideNav() {
           onClick={() => scrollNav(-1)}
           aria-label="Scroll navigation up"
         >
-          <FiChevronUp className={styles.icon} />
+          <LuChevronUp className={styles.icon} />
         </button>
       )}
       <div className={styles.navItems} ref={navRef} onScroll={updateScrollState}>
         {sections.map((section, sectionIndex) => (
-          <div key={section.title} className={styles.section}>
-            {expanded ? (
-              <div className={styles.sectionTitle}>{section.title}</div>
-            ) : (
-              sectionIndex > 0 && (
-                <div className={styles.sectionDividerWrap}>
-                  <div className={styles.sectionDivider} />
-                </div>
-              )
-            )}
+          <div key={section.title ?? `section-${sectionIndex}`} className={styles.section}>
+            {expanded
+              ? section.title && <div className={styles.sectionTitle}>{section.title}</div>
+              : sectionIndex > 0 && (
+                  <div className={styles.sectionDividerWrap}>
+                    <div className={styles.sectionDivider} />
+                  </div>
+                )}
             {section.items.map((item) => (
               <SideNavButton
                 key={item.page}
@@ -146,19 +143,31 @@ export function SideNav() {
           onClick={() => scrollNav(1)}
           aria-label="Scroll navigation down"
         >
-          <FiChevronDown className={styles.icon} />
+          <LuChevronDown className={styles.icon} />
         </button>
       )}
       <div className={styles.footer}>
+        {NAV_FOOTER_ITEMS.map((item) => (
+          <SideNavButton
+            key={item.page}
+            Icon={item.icon}
+            label={item.label}
+            active={isActivePage(location.pathname, item.page)}
+            expanded={expanded}
+            onClick={() => {
+              if (location.pathname !== item.page) navigate(item.page);
+            }}
+          />
+        ))}
         <SideNavButton
-          Icon={IoSettingsOutline}
+          Icon={LuSettings}
           label="Settings"
           expanded={expanded}
           onClick={() => enableOverlay(Overlay.SettingsModal)}
         />
         <SideNavButton
-          Icon={expanded ? FiChevronLeft : FiChevronRight}
-          label="Collapse"
+          Icon={expanded ? LuPanelLeftClose : LuPanelLeftOpen}
+          label={expanded ? "Collapse sidebar" : "Expand sidebar"}
           expanded={expanded}
           onClick={() => setSettingsStore({ navExpanded: !expanded })}
         />

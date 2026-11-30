@@ -22,7 +22,7 @@ import { enableOverlay, Overlay } from "@/store/OverlayStore";
 import { useSelection, setSelection } from "@/store/SelectionStore";
 import { useFilterRules } from "@/store/FilterStore";
 import { useNavFilter, clearNavFilter, takeNavReturn } from "@/store/NavFilterStore";
-import { NAV_SECTIONS } from "@/types/nav";
+import { ALL_NAV_ITEMS } from "@/types/nav";
 import { getChartWidgetDef } from "@/pages/Charts/widgets";
 import type { ChartWidgetType } from "@/store/ChartsStore";
 import { matchesRules } from "@/utils/custom-filter";
@@ -37,7 +37,7 @@ const pageLabel = (path: string): string => {
     return getChartWidgetDef(path.slice(Pages.Charts.length + 1) as ChartWidgetType)?.label ?? "Charts";
   }
   if (path === Pages.SelectionInsights) return "Insights";
-  return NAV_SECTIONS.flatMap((s) => s.items).find((i) => i.page === path)?.label ?? "Back";
+  return ALL_NAV_ITEMS.find((i) => i.page === path)?.label ?? "Back";
 };
 
 const plural = (n: number, one: string, many: string) => `${n.toLocaleString()} ${n === 1 ? one : many}`;

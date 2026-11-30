@@ -267,9 +267,23 @@ export const CoreTable = memo(({ items, selectable = true }: { items: Expense[];
     return () => ro.disconnect();
   }, []);
 
+  const scrollFrame = useRef<number | null>(null);
+
   const onScroll = useCallback((e: React.UIEvent<HTMLDivElement>) => {
-    setScrollTop(e.currentTarget.scrollTop);
+    const el = e.currentTarget;
+    if (scrollFrame.current !== null) return;
+    scrollFrame.current = requestAnimationFrame(() => {
+      scrollFrame.current = null;
+      setScrollTop(el.scrollTop);
+    });
   }, []);
+
+  useEffect(
+    () => () => {
+      if (scrollFrame.current !== null) cancelAnimationFrame(scrollFrame.current);
+    },
+    [],
+  );
 
   const visibleCount = Math.ceil(viewportHeight / ROW_HEIGHT);
 
@@ -435,13 +449,11 @@ export const CoreTable = memo(({ items, selectable = true }: { items: Expense[];
         >
           <table
             className={styles.bodyTable}
-            style={{
-              transform: `translateY(${startIndex * ROW_HEIGHT}px)`,
-            }}
+            style={{ top: startIndex * ROW_HEIGHT }}
           >
             <tbody>
-              {visibleItems.map((item) => {
-                const index = sortedItems.findIndex((i) => i.id === item.id);
+              {visibleItems.map((item, i) => {
+                const index = startIndex + i;
 
                 return (
                   <TableRow
