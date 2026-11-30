@@ -1,0 +1,21 @@
+services:
+  expense-tracker:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      AUTH_USERNAME: ${AUTH_USERNAME:?set AUTH_USERNAME in .env}
+      AUTH_PASSWORD: ${AUTH_PASSWORD:?set AUTH_PASSWORD in .env}
+      # COOKIE_SECURE: "true"   # when served over HTTPS (e.g. behind Caddy/nginx)
+      # TRUST_PROXY: "true"     # when behind a reverse proxy that sets X-Forwarded-For
+    volumes:
+      - expense-data:/data
+
+    # Nearby Share: device discovery uses mDNS, which needs the host network.
+    # Works on Linux hosts only (not Docker Desktop on macOS/Windows). If you
+    # use it, remove `ports` above and keep PORT as the listening port.
+    # network_mode: host
+
+volumes:
+  expense-data:

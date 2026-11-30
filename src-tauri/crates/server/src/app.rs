@@ -194,6 +194,7 @@ async fn invoke(State(state): State<AppState>, Path(command): Path<String>, body
 }
 
 fn upload_file_name(requested: &str) -> String {
+    let requested = requested.rsplit(['/', '\\']).next().unwrap_or(requested);
     let (stem, ext) = requested.rsplit_once('.').unwrap_or((requested, "csv"));
     let clean = |s: &str, max: usize| -> String {
         s.chars()
@@ -204,7 +205,7 @@ fn upload_file_name(requested: &str) -> String {
     let stem = clean(stem, 40);
     let ext = clean(ext, 8);
     let ext = if ext.is_empty() { "csv".to_string() } else { ext.to_lowercase() };
-    format!("{}-{}.{}", &random_token()[..12], if stem.is_empty() { "upload" } else { &stem }, ext)
+    format!("{}.{}", if stem.is_empty() { "upload" } else { &stem }, ext)
 }
 
 fn prune_uploads(dir: &std::path::Path) {
@@ -217,7 +218,7 @@ fn prune_uploads(dir: &std::path::Path) {
             .and_then(|modified| SystemTime::now().duration_since(modified).ok())
             .is_some_and(|age| age > UPLOAD_TTL);
         if expired {
-            let _ = std::fs::remove_file(entry.path());
+            let _ = std::fs::remove_dir_all(entry.path()).or_else(|_| std::fs::remove_file(entry.path()));
         }
     }
 }
@@ -225,9 +226,11 @@ fn prune_uploads(dir: &std::path::Path) {
 async fn upload(State(state): State<AppState>, Query(query): Query<HashMap<String, String>>, body: Bytes) -> Response {
     let dir = state.web.uploads_dir().to_path_buf();
     let name = upload_file_name(query.get("name").map(String::as_str).unwrap_or("upload.csv"));
-    let path = dir.join(&name);
     let result = tokio::task::spawn_blocking(move || {
         prune_uploads(&dir);
+        let folder = dir.join(&random_token()[..16]);
+        std::fs::create_dir_all(&folder)?;
+        let path = folder.join(&name);
         std::fs::write(&path, &body).map(|_| path)
     })
     .await;
@@ -392,7 +395,7 @@ mod tests {
         let f = fixture(false);
         let mut req = HttpRequest::builder()
             .method("POST")
-            .uri("/api/upload?name=../../bank%20export.csv")
+            .uri("/api/upload?name=..%2F..%2Fbank%20export.csv")
             .header("host", "localhost")
             .body(Body::from("a,b\n1,2\n"))
             .unwrap();
@@ -401,6 +404,7 @@ mod tests {
         let bytes = res.into_body().collect().await.unwrap().to_bytes();
         let path = serde_json::from_slice::<Value>(&bytes).unwrap()["path"].as_str().unwrap().to_string();
         assert!(path.starts_with(f.state.web.uploads_dir().to_str().unwrap()));
+        assert!(path.ends_with("/bankexport.csv"), "{path}");
 
         let (_, _, body) = send(&f.app, post_json("/api/invoke/read_csv_preview", json!({"path": path, "rows": 5}), None)).await;
         assert_eq!(body["status"], 200);

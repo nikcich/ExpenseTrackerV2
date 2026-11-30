@@ -28,8 +28,32 @@ async fn shutdown_signal() {
     }
 }
 
+async fn healthcheck() -> bool {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let port = std::env::var("PORT").ok().filter(|p| !p.is_empty()).unwrap_or_else(|| "8080".to_string());
+    let attempt = async {
+        let mut stream = tokio::net::TcpStream::connect(format!("127.0.0.1:{port}")).await.ok()?;
+        stream
+            .write_all(b"GET /api/health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+            .await
+            .ok()?;
+        let mut body = String::new();
+        stream.read_to_string(&mut body).await.ok()?;
+        body.starts_with("HTTP/1.1 200").then_some(())
+    };
+    tokio::time::timeout(std::time::Duration::from_secs(3), attempt)
+        .await
+        .ok()
+        .flatten()
+        .is_some()
+}
+
 #[tokio::main]
 async fn main() {
+    if std::env::args().nth(1).as_deref() == Some("healthcheck") {
+        std::process::exit(if healthcheck().await { 0 } else { 1 });
+    }
+
     let config = match Config::from_env() {
         Ok(c) => c,
         Err(e) => {

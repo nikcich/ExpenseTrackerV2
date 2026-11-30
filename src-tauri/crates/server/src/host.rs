@@ -85,20 +85,22 @@ impl Host for WebHost {
     }
 
     fn resolve_user_path(&self, path: &str) -> Result<String, String> {
+        const NOT_AVAILABLE: &str = "That file isn't available";
         let requested = Path::new(path);
         if requested.components().any(|c| matches!(c, Component::ParentDir)) {
-            return Err("That file isn't available".to_string());
+            return Err(NOT_AVAILABLE.to_string());
         }
-        let name = requested.file_name().ok_or("That file isn't available")?;
-        let in_uploads = match requested.parent() {
-            Some(parent) if parent.as_os_str().is_empty() => true,
-            Some(parent) => parent == self.uploads_dir,
-            None => false,
+        let name = requested.file_name().ok_or(NOT_AVAILABLE)?;
+        let parent = requested.parent().ok_or(NOT_AVAILABLE)?;
+
+        let folder = if parent.as_os_str().is_empty() {
+            self.uploads_dir.clone()
+        } else if parent == self.uploads_dir || parent.parent() == Some(self.uploads_dir.as_path()) {
+            parent.to_path_buf()
+        } else {
+            return Err(NOT_AVAILABLE.to_string());
         };
-        if !in_uploads {
-            return Err("That file isn't available".to_string());
-        }
-        Ok(self.uploads_dir.join(name).to_string_lossy().into_owned())
+        Ok(folder.join(name).to_string_lossy().into_owned())
     }
 }
 
@@ -119,6 +121,10 @@ mod tests {
         let inside = host.uploads_dir().join("a.csv");
         assert!(host.resolve_user_path(inside.to_str().unwrap()).is_ok());
         assert!(host.resolve_user_path("a.csv").is_ok());
+        let nested = host.uploads_dir().join("abc123").join("bank.csv");
+        assert!(host.resolve_user_path(nested.to_str().unwrap()).is_ok());
+        let too_deep = host.uploads_dir().join("a").join("b").join("bank.csv");
+        assert!(host.resolve_user_path(too_deep.to_str().unwrap()).is_err());
         assert!(host.resolve_user_path("/etc/passwd").is_err());
         assert!(host.resolve_user_path("../store.json").is_err());
         let sneaky = format!("{}/../store.json", host.uploads_dir().display());

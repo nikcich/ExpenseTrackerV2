@@ -130,6 +130,8 @@ export interface ExpenseTrackerService {
   saveFileDialog(options?: SaveFileDialogOptions): Promise<string | null>;
   revealItemInDir(path: string): Promise<void>;
 
+  signOut?(): Promise<void>;
+
   getAppVersion(): Promise<string>;
   checkForUpdates(): Promise<UpdateCheckResult>;
   installUpdate(): Promise<void>;

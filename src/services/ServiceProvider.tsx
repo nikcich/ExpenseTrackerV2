@@ -11,6 +11,11 @@ import type { ExpenseTrackerService } from "./ExpenseTrackerService";
 import { TauriService } from "./TauriService";
 import { MockService } from "./MockService";
 
+let defaultServiceFactory: () => ExpenseTrackerService = () => new TauriService();
+export const setDefaultServiceFactory = (factory: () => ExpenseTrackerService) => {
+  defaultServiceFactory = factory;
+};
+
 export const mockMode$ = new BehaviorSubject<boolean>(false);
 export const setMockMode = (enabled: boolean) => mockMode$.next(enabled);
 
@@ -44,7 +49,7 @@ export const ExpenseTrackerServiceProvider = ({
   mockService?: ExpenseTrackerService;
 }) => {
   const base = useMemo<ExpenseTrackerService>(
-    () => service ?? new TauriService(),
+    () => service ?? defaultServiceFactory(),
     [service],
   );
 

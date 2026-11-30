@@ -6,6 +6,24 @@ Expense Tracker V2 is a desktop application for personal finance management, bui
 
 ![alt text](./src/assets/Overview.png)
 
+## Hosted version (Docker)
+
+The same app can run as a web page served from a container, with your data stored on a mounted volume.
+
+```bash
+cp .env.example .env        # then edit the username and password
+docker compose up -d --build
+# open http://localhost:8080
+```
+
+- **Login is required.** The server refuses to start unless `AUTH_USERNAME` and `AUTH_PASSWORD` are set (or you explicitly set `ALLOW_NO_AUTH=true` for a server only you can reach).
+- **Put it behind HTTPS** if it's reachable from the internet (Caddy, nginx, Traefik) and set `COOKIE_SECURE=true`. The server does not terminate TLS itself.
+- **Data** lives in the `/data` volume (`store.json`, automatic backups, uploads). The file format is the same as the desktop app's `store.json`.
+- **Nearby Share** works from the container too (it acts as a device), but device discovery needs `network_mode: host`, which only works on Linux hosts. See `docker-compose.yml`.
+- Settings: `PORT`, `DATA_DIR`, `COOKIE_SECURE`, `TRUST_PROXY` (see `AGENTS.md`, "Hosted web version").
+
+For development without Docker: `cd src-tauri && AUTH_USERNAME=me AUTH_PASSWORD=pw DATA_DIR=./data STATIC_DIR=../dist-web cargo run -p expense_server`, then `npm run build:web` (or `npm run dev:web`, which proxies `/api` to port 8080).
+
 ## Features
 
 - **Cross-Platform:** Runs on Windows, macOS, and Linux thanks to the Tauri framework.
