@@ -54,3 +54,7 @@ impl Config {
         })
     }
 }
+
+pub fn app_version() -> String {
+    env("APP_VERSION").unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_string())
+}

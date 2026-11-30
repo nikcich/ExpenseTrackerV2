@@ -10,11 +10,19 @@ Expense Tracker V2 is a desktop application for personal finance management, bui
 
 The same app can run as a web page served from a container, with your data stored on a mounted volume.
 
+Run the published image:
+
 ```bash
-cp .env.example .env        # then edit the username and password
-docker compose up -d --build
+docker run -d --name expense-tracker -p 8080:8080 \
+  -e AUTH_USERNAME=me -e AUTH_PASSWORD='a long passphrase' \
+  -v expense-data:/data \
+  ghcr.io/nikcich/expensetrackerv2:latest
 # open http://localhost:8080
 ```
+
+Or with Compose (`cp .env.example .env`, edit the username and password, then `docker compose up -d`). Update with `docker compose pull && docker compose up -d`; your data stays in the volume. To build from source instead, use `docker compose up -d --build` after switching `image:` to `build: .` in `docker-compose.yml`.
+
+Images are published for `linux/amd64` and `linux/arm64`, tagged with each release version and `latest`.
 
 - **Login is required.** The server refuses to start unless `AUTH_USERNAME` and `AUTH_PASSWORD` are set (or you explicitly set `ALLOW_NO_AUTH=true` for a server only you can reach).
 - **Put it behind HTTPS** if it's reachable from the internet (Caddy, nginx, Traefik) and set `COOKIE_SECURE=true`. The server does not terminate TLS itself.

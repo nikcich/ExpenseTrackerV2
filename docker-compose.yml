@@ -1,6 +1,8 @@
 services:
   expense-tracker:
-    build: .
+    image: ghcr.io/nikcich/expensetrackerv2:latest
+    # To build from source instead, comment out `image` and use:
+    # build: .
     restart: unless-stopped
     ports:
       - "8080:8080"

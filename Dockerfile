@@ -20,7 +20,9 @@ RUN useradd --system --create-home --uid 10001 app \
 COPY --from=server /app/src-tauri/target/release/expense-tracker-server /usr/local/bin/expense-tracker-server
 COPY --from=web /app/dist-web /app/web
 USER app
-ENV STATIC_DIR=/app/web \
+ARG APP_VERSION
+ENV APP_VERSION=${APP_VERSION} \
+    STATIC_DIR=/app/web \
     DATA_DIR=/data \
     PORT=8080
 VOLUME /data

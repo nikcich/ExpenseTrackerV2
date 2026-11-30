@@ -171,7 +171,7 @@ async fn session(State(state): State<AppState>, headers: HeaderMap) -> Json<Valu
 }
 
 async fn version() -> Json<Value> {
-    Json(json!({ "version": env!("CARGO_PKG_VERSION") }))
+    Json(json!({ "version": crate::config::app_version() }))
 }
 
 async fn invoke(State(state): State<AppState>, Path(command): Path<String>, body: Bytes) -> Response {

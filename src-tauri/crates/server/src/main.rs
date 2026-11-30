@@ -95,7 +95,7 @@ async fn main() {
     };
     println!(
         "expense-tracker-server {} listening on http://{} ({auth_note}), data in {}",
-        env!("CARGO_PKG_VERSION"),
+        config::app_version(),
         config.addr,
         config.data_dir.display()
     );
