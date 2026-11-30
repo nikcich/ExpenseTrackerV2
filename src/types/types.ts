@@ -15,6 +15,12 @@ export enum API {
   ExportAllData = "export_all_data",
   ImportAllData = "import_all_data",
   ReadTextFile = "read_text_file",
+  ShareStartReceiving = "share_start_receiving",
+  ShareStopReceiving = "share_stop_receiving",
+  ShareStartDiscovery = "share_start_discovery",
+  ShareStopDiscovery = "share_stop_discovery",
+  ShareSendTest = "share_send_test",
+  ShareRespondOffer = "share_respond_offer",
 }
 
 export enum KnownStoreKeys {

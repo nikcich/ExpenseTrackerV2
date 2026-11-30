@@ -40,6 +40,31 @@ export type UpdateCheckResult = {
   body?: string;
 };
 
+export type SharePeer = {
+  id: string;
+  name: string;
+  addresses: string[];
+  port: number;
+};
+
+export type ShareReceiveInfo = {
+  code: string;
+  deviceName: string;
+  port: number;
+};
+
+export type ShareSendResult = {
+  accepted: boolean;
+};
+
+export type ShareEvent =
+  | { type: "peerFound"; peer: SharePeer }
+  | { type: "peerLost"; id: string }
+  | { type: "offer"; offerId: string; fromName: string; description: string }
+  | { type: "offerExpired"; offerId: string }
+  | { type: "received"; fromName: string; message: string }
+  | { type: "receiveStopped"; reason: string };
+
 export interface ExpenseTrackerService {
   getStoreValue<T>(key: string): Promise<Response<T>>;
   setStoreValue<T>(key: string, value: T): Promise<Response<null>>;
@@ -83,4 +108,16 @@ export interface ExpenseTrackerService {
   getAppVersion(): Promise<string>;
   checkForUpdates(): Promise<UpdateCheckResult>;
   installUpdate(): Promise<void>;
+
+  startShareReceiving(): Promise<Response<ShareReceiveInfo>>;
+  stopShareReceiving(): Promise<Response<null>>;
+  startShareDiscovery(): Promise<Response<null>>;
+  stopShareDiscovery(): Promise<Response<null>>;
+  sendShareTest(
+    peer: SharePeer,
+    code: string,
+    message: string,
+  ): Promise<Response<ShareSendResult>>;
+  respondShareOffer(offerId: string, accept: boolean): Promise<Response<null>>;
+  onShareEvent(callback: (event: ShareEvent) => void): Unsubscribe;
 }

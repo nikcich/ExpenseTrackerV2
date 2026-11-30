@@ -18,6 +18,7 @@ import {
 } from "@/utils/download";
 import { toaster } from "@/components/ui/toaster";
 import styles from "./Data.module.scss";
+import { LocalSharePanel } from "@/components/LocalShare/LocalSharePanel";
 
 const emptyForm = (): Omit<DynamicCsvDefinition, "id"> => ({
   name: "",
@@ -369,6 +370,8 @@ export function Data() {
             </button>
           </div>
         </div>
+
+        <LocalSharePanel />
 
         <div className={styles.section}>
           <span className={styles.sectionTitle}>CSV Preview</span>

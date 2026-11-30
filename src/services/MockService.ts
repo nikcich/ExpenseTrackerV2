@@ -8,6 +8,10 @@ import type {
   ImportAllDataResponse,
   OpenFileDialogOptions,
   SaveFileDialogOptions,
+  ShareEvent,
+  SharePeer,
+  ShareReceiveInfo,
+  ShareSendResult,
   Unsubscribe,
   UpdateCheckResult,
 } from "./ExpenseTrackerService";
@@ -23,6 +27,8 @@ const error = <T>(header: string, status = 500): Response<T> => ({
   header,
   message: null,
 });
+
+const SHARE_UNAVAILABLE = "Nearby share isn't available in mock mode";
 
 const downloadBlob =(blob: Blob, path: string) => {
   const url = URL.createObjectURL(blob);
@@ -179,5 +185,37 @@ export class MockService implements ExpenseTrackerService {
 
   async installUpdate(): Promise<void> {
     throw new Error("No update available");
+  }
+
+  async startShareReceiving(): Promise<Response<ShareReceiveInfo>> {
+    return error(SHARE_UNAVAILABLE, 501);
+  }
+
+  async stopShareReceiving(): Promise<Response<null>> {
+    return ok(null);
+  }
+
+  async startShareDiscovery(): Promise<Response<null>> {
+    return error(SHARE_UNAVAILABLE, 501);
+  }
+
+  async stopShareDiscovery(): Promise<Response<null>> {
+    return ok(null);
+  }
+
+  async sendShareTest(
+    _peer: SharePeer,
+    _code: string,
+    _message: string,
+  ): Promise<Response<ShareSendResult>> {
+    return error(SHARE_UNAVAILABLE, 501);
+  }
+
+  async respondShareOffer(_offerId: string, _accept: boolean): Promise<Response<null>> {
+    return error(SHARE_UNAVAILABLE, 501);
+  }
+
+  onShareEvent(_callback: (event: ShareEvent) => void): Unsubscribe {
+    return () => {};
   }
 }

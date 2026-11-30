@@ -12,6 +12,10 @@ import type {
   ImportAllDataResponse,
   OpenFileDialogOptions,
   SaveFileDialogOptions,
+  ShareEvent,
+  SharePeer,
+  ShareReceiveInfo,
+  ShareSendResult,
   Unsubscribe,
   UpdateCheckResult,
 } from "./ExpenseTrackerService";
@@ -171,5 +175,46 @@ export class TauriService implements ExpenseTrackerService {
     } catch {
       return;
     }
+  }
+
+  async startShareReceiving(): Promise<Response<ShareReceiveInfo>> {
+    return await invoke<Response<ShareReceiveInfo>>(API.ShareStartReceiving);
+  }
+
+  async stopShareReceiving(): Promise<Response<null>> {
+    return await invoke<Response<null>>(API.ShareStopReceiving);
+  }
+
+  async startShareDiscovery(): Promise<Response<null>> {
+    return await invoke<Response<null>>(API.ShareStartDiscovery);
+  }
+
+  async stopShareDiscovery(): Promise<Response<null>> {
+    return await invoke<Response<null>>(API.ShareStopDiscovery);
+  }
+
+  async sendShareTest(
+    peer: SharePeer,
+    code: string,
+    message: string,
+  ): Promise<Response<ShareSendResult>> {
+    return await invoke<Response<ShareSendResult>>(API.ShareSendTest, { peer, code, message });
+  }
+
+  async respondShareOffer(offerId: string, accept: boolean): Promise<Response<null>> {
+    return await invoke<Response<null>>(API.ShareRespondOffer, { offerId, accept });
+  }
+
+  onShareEvent(callback: (event: ShareEvent) => void): Unsubscribe {
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    listen<ShareEvent>("share-event", (event) => callback(event.payload)).then((fn) => {
+      if (disposed) fn();
+      else unlisten = fn;
+    });
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
   }
 }
