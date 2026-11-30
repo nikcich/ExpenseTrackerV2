@@ -87,7 +87,21 @@ jobs:
         with:
           tagName: "v${{ steps.version.outputs.version }}"
           releaseName: "v${{ steps.version.outputs.version }}"
-          releaseBody: "See the assets for download links."
+          releaseBody: |
+            ## Desktop app
+            Download the installer for your platform from the assets below. Installed apps update themselves.
+
+            ## Self-hosted (Docker)
+            Run Expense Tracker as a web app on your own server or NAS:
+
+            ```bash
+            docker run -d --name expense-tracker -p 8080:8080 \
+              -e AUTH_USERNAME=me -e AUTH_PASSWORD='a long passphrase' \
+              -v expense-data:/data \
+              ghcr.io/${{ github.repository_owner }}/expensetrackerv2:${{ steps.version.outputs.version }}
+            ```
+
+            Image: [ghcr.io/${{ github.repository_owner }}/expensetrackerv2](https://github.com/${{ github.repository }}/pkgs/container/expensetrackerv2) (`linux/amd64`, `linux/arm64`). Setup, Nearby Share and CasaOS notes are in the [README](https://github.com/${{ github.repository }}#hosted-version-docker).
           releaseDraft: false
           prerelease: false
           uploadUpdaterJson: true

@@ -63,6 +63,21 @@ You should see one entry per device that has Nearby Share open. If the server is
 
 For development without Docker: `cd src-tauri && AUTH_USERNAME=me AUTH_PASSWORD=pw DATA_DIR=./data STATIC_DIR=../dist-web cargo run -p expense_server`, then `npm run build:web` (or `npm run dev:web`, which proxies `/api` to port 8080).
 
+## Install
+
+**Desktop app:** download the installer for your platform from the [latest release](https://github.com/nikcich/ExpenseTrackerV2/releases/latest). Installed apps update themselves.
+
+**Self-hosted (web, Docker):** run it on your own server or NAS and use it from any browser. The image is published for `linux/amd64` and `linux/arm64` on [GitHub Container Registry](https://github.com/nikcich/ExpenseTrackerV2/pkgs/container/expensetrackerv2).
+
+```bash
+docker run -d --name expense-tracker -p 8080:8080 \
+  -e AUTH_USERNAME=me -e AUTH_PASSWORD='a long passphrase' \
+  -v expense-data:/data \
+  ghcr.io/nikcich/expensetrackerv2:latest
+```
+
+Compose files, CasaOS, Nearby Share and security notes are in [Hosted version](#hosted-version-docker) below.
+
 ## Features
 
 - **Cross-Platform:** Runs on Windows, macOS, and Linux thanks to the Tauri framework.
