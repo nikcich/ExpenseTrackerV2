@@ -1,0 +1,71 @@
+.scrubber {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  width: 100%;
+  padding: 0.5rem 2rem 0.6rem;
+  box-sizing: border-box;
+  border-top: 1px solid var(--border-color);
+}
+
+.empty {
+  height: 0;
+  padding: 0;
+  border-top: none;
+  overflow: hidden;
+  visibility: hidden;
+}
+
+.chart {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.svg {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+}
+
+.panBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 1.6rem;
+  height: 1.6rem;
+  margin-bottom: 1rem;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: var(--fg-muted);
+  cursor: pointer;
+
+  &:hover {
+    background: var(--bg-sunken);
+    color: var(--fg-default);
+  }
+}
+
+.zoomPill {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  border: none;
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-elevation-low);
+  color: var(--fg-muted);
+  font-size: 0.7rem;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--fg-default);
+  }
+}

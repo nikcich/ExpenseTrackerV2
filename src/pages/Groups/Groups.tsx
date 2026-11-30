@@ -1,24 +1,52 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Button } from "@chakra-ui/react";
-import { FiArrowLeft, FiEdit3, FiInbox, FiTrash2 } from "react-icons/fi";
+import { FiChevronLeft, FiEdit3, FiFolder, FiList, FiTrash2 } from "react-icons/fi";
+import { differenceInCalendarDays, format } from "date-fns";
 import { GenericPage } from "@/components/GenericPage/GenericPage";
 import { InsightsView } from "@/components/InsightsView/InsightsView";
 import { EmptyState } from "@/components/ui/empty-state";
+import { toaster } from "@/components/ui/toaster";
 import { useExpensesStore } from "@/store/store";
+import { setNavFilter } from "@/store/NavFilterStore";
 import { Expense } from "@/types/types";
 import { Pages } from "@/types/routes";
-import { INCOME_GROUP, SAVINGS_GROUP } from "@/utils/expense-utils";
-import { formatCurrency, formatDate } from "@/utils/utils";
+import { categoryRule } from "@/utils/custom-filter";
+import { getExpenseKind, INCOME_GROUP, SAVINGS_GROUP } from "@/utils/expense-utils";
+import { formatCurrency, parseLocalDate } from "@/utils/utils";
 import { useExpenseTrackerService } from "@/services/ServiceProvider";
 import styles from "./Groups.module.scss";
+
+const RESERVED: string[] = [INCOME_GROUP, SAVINGS_GROUP];
+const TOP_TAGS = 3;
+
+type TagShare = { name: string; pct: number };
 
 type GroupSummary = {
   name: string;
   items: Expense[];
   total: number;
-  startIso: string;
-  endIso: string;
+  start: Date;
+  end: Date;
+  topTags: TagShare[];
+};
+
+const plural = (n: number, one: string, many: string) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
+
+const topTagShares = (items: Expense[]): TagShare[] => {
+  const byTag = new Map<string, number>();
+  let total = 0;
+  for (const e of items) {
+    if (getExpenseKind(e) !== "expense" || e.amount <= 0) continue;
+    const tag = e.tags[0] || "Untagged";
+    byTag.set(tag, (byTag.get(tag) ?? 0) + e.amount);
+    total += e.amount;
+  }
+  if (total === 0) return [];
+  return [...byTag.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, TOP_TAGS)
+    .map(([name, amount]) => ({ name, pct: Math.round((amount / total) * 100) }));
 };
 
 function summarizeGroups(allExpenses: Expense[]): GroupSummary[] {
@@ -30,84 +58,89 @@ function summarizeGroups(allExpenses: Expense[]): GroupSummary[] {
     else byGroup.set(e.group, [e]);
   }
 
-  const summaries: GroupSummary[] = [];
-  for (const [name, items] of byGroup) {
-    const sorted = [...items].sort((a, b) => a.date.localeCompare(b.date));
-    summaries.push({
+  return [...byGroup.entries()].map(([name, items]) => {
+    const dates = items.map((e) => parseLocalDate(e.date).getTime());
+    return {
       name,
       items,
       total: items.reduce((sum, e) => sum + e.amount, 0),
-      startIso: sorted[0].date,
-      endIso: sorted[sorted.length - 1].date,
-    });
-  }
-
-  const RESERVED: string[] = [INCOME_GROUP, SAVINGS_GROUP];
-
-  return summaries.sort((a, b) => {
-    const ai = RESERVED.indexOf(a.name);
-    const bi = RESERVED.indexOf(b.name);
-    if (ai !== -1 && bi !== -1) return ai - bi;
-    if (ai !== -1) return -1;
-    if (bi !== -1) return 1;
-    return a.name.localeCompare(b.name);
+      start: new Date(Math.min(...dates)),
+      end: new Date(Math.max(...dates)),
+      topTags: topTagShares(items),
+    };
   });
 }
 
-const groupStat = (name: string): { label: string; className: string } => {
-  if (name === INCOME_GROUP) {
-    return { label: "Income", className: styles.valuePos };
+const formatDates = (start: Date, end: Date): string => {
+  const sameYear = start.getFullYear() === end.getFullYear();
+  if (differenceInCalendarDays(end, start) === 0) return format(start, "MMM d, yyyy");
+  if (sameYear && start.getMonth() === end.getMonth()) {
+    return `${format(start, "MMM d")} – ${format(end, "d, yyyy")}`;
   }
-  if (name === SAVINGS_GROUP) {
-    return { label: "Savings", className: styles.valueNeutral };
-  }
-  return { label: "Total", className: "" };
+  if (sameYear) return `${format(start, "MMM d")} – ${format(end, "MMM d, yyyy")}`;
+  return `${format(start, "MMM d, yyyy")} – ${format(end, "MMM d, yyyy")}`;
+};
+
+const describeSpan = (g: GroupSummary): string => {
+  const days = differenceInCalendarDays(g.end, g.start) + 1;
+  return [formatDates(g.start, g.end), days > 1 ? plural(days, "day", "days") : null, plural(g.items.length, "item", "items")]
+    .filter(Boolean)
+    .join(" · ");
 };
 
 const GroupCard = ({ group }: { group: GroupSummary }) => {
   const navigate = useNavigate();
-  const stat = groupStat(group.name);
-  const totalClass =
-    stat.className ||
-    (group.total > 0
-      ? styles.valueNeg
-      : group.total < 0
-        ? styles.valuePos
-        : "");
+  const reimbursed = group.total < 0;
+  const valueClass =
+    group.name === INCOME_GROUP
+      ? styles.valuePos
+      : group.name === SAVINGS_GROUP
+        ? styles.valueNeutral
+        : reimbursed
+          ? styles.valuePos
+          : "";
 
   return (
-    <div
+    <button
       className={styles.groupCard}
-      onClick={() =>
-        navigate(`${Pages.Groups}/${encodeURIComponent(group.name)}`)
-      }
+      onClick={() => navigate(`${Pages.Groups}/${encodeURIComponent(group.name)}`)}
     >
-      <div className={styles.groupMetaRow}>
+      <div className={styles.cardTop}>
         <span className={styles.groupName}>{group.name}</span>
-        <span>{group.items.length} items</span>
+        <span className={`${styles.groupTotal} ${valueClass}`}>{formatCurrency(Math.abs(group.total))}</span>
       </div>
-      <span className={styles.groupMetaRow}>
-        {formatDate(group.startIso)} → {formatDate(group.endIso)}
+      <span className={styles.groupMeta}>
+        {describeSpan(group)}
+        {reimbursed && " · net reimbursement"}
       </span>
-      <div className={styles.groupStats}>
-        <div className={styles.groupStat}>
-          <span className={styles.cardLabel}>{stat.label}</span>
-          <span className={`${styles.statValue} ${totalClass}`}>
-            {formatCurrency(group.total)}
-          </span>
+      {group.topTags.length > 0 && (
+        <div className={styles.tagShares}>
+          {group.topTags.map((t) => (
+            <span key={t.name} className={styles.tagShare}>
+              {t.name} <span className={styles.tagPct}>{t.pct}%</span>
+            </span>
+          ))}
         </div>
-      </div>
-    </div>
+      )}
+    </button>
   );
 };
 
 function GroupsList() {
   const navigate = useNavigate();
   const { value: allExpenses } = useExpensesStore();
+  const groups = useMemo(() => summarizeGroups(allExpenses ?? []), [allExpenses]);
 
-  const groups = useMemo(
-    () => summarizeGroups(allExpenses),
-    [allExpenses]
+  const userGroups = useMemo(
+    () => groups.filter((g) => !RESERVED.includes(g.name)).sort((a, b) => b.end.getTime() - a.end.getTime()),
+    [groups],
+  );
+  const reservedGroups = useMemo(
+    () =>
+      groups
+        .filter((g) => RESERVED.includes(g.name))
+        .sort((a, b) => RESERVED.indexOf(a.name) - RESERVED.indexOf(b.name)),
+    [groups],
   );
 
   return (
@@ -116,26 +149,49 @@ function GroupsList() {
       hasRange={false}
       needsData={false}
       actions={
-        <Button size="sm" variant="outline" onClick={() => navigate(Pages.TableView)}>
-          Assign in Data Table
+        <Button size="sm" variant="ghost" onClick={() => navigate(Pages.TableView)}>
+          <FiList /> Assign in Transactions
         </Button>
       }
     >
       <div className={styles.page}>
-        {groups.length === 0 ? (
+        {userGroups.length === 0 ? (
           <div className={styles.emptyState}>
             <EmptyState
-              icon={<FiInbox />}
+              icon={<FiFolder />}
               title="No groups yet"
-              description="Select rows in the Data Table and use Set Group to organize them — e.g. all the food, travel and entertainment from one trip."
+              description="Groups collect everything that belonged to one thing — a trip, a move, a renovation. Select transactions and choose Group to make one."
+              action={
+                <Button size="sm" variant="outline" onClick={() => navigate(Pages.TableView)}>
+                  Go to Transactions
+                </Button>
+              }
             />
           </div>
         ) : (
-          <div className={styles.groupGrid}>
-            {groups.map((g) => (
-              <GroupCard key={g.name} group={g} />
-            ))}
-          </div>
+          <section className={styles.section}>
+            <div className={styles.groupGrid}>
+              {userGroups.map((g) => (
+                <GroupCard key={g.name} group={g} />
+              ))}
+            </div>
+          </section>
+        )}
+
+        {reservedGroups.length > 0 && (
+          <section className={styles.section}>
+            <div className={styles.sectionHeader}>
+              <span className={styles.sectionTitle}>Income & savings</span>
+              <span className={styles.sectionHint}>
+                Entries in these groups count as income or savings instead of spending.
+              </span>
+            </div>
+            <div className={styles.groupGrid}>
+              {reservedGroups.map((g) => (
+                <GroupCard key={g.name} group={g} />
+              ))}
+            </div>
+          </section>
         )}
       </div>
     </GenericPage>
@@ -146,97 +202,121 @@ function GroupDetail({ groupName }: { groupName: string }) {
   const navigate = useNavigate();
   const service = useExpenseTrackerService();
   const { value: allExpenses } = useExpensesStore();
-  const isReserved = groupName === INCOME_GROUP || groupName === SAVINGS_GROUP;
+  const isReserved = RESERVED.includes(groupName);
 
   const [renaming, setRenaming] = useState(false);
   const [renameValue, setRenameValue] = useState(groupName);
-  const [confirmClear, setConfirmClear] = useState(false);
   const [working, setWorking] = useState(false);
 
-  const items = useMemo(
-    () => allExpenses.filter((e) => e.group === groupName),
-    [allExpenses, groupName]
+  const items = useMemo(() => (allExpenses ?? []).filter((e) => e.group === groupName), [allExpenses, groupName]);
+
+  const otherGroups = useMemo(
+    () => [...new Set((allExpenses ?? []).map((e) => e.group).filter((g): g is string => !!g && g !== groupName))],
+    [allExpenses, groupName],
   );
 
-  useEffect(() => {
-    if (!confirmClear) return;
-    const t = setTimeout(() => setConfirmClear(false), 3000);
-    return () => clearTimeout(t);
-  }, [confirmClear]);
-
-  const applyGroupChange = useCallback(
-    async (nextGroup: string | undefined) => {
-      if (items.length === 0) return;
+  const setGroupOn = useCallback(
+    async (expenses: Expense[], group: string | undefined) => {
       setWorking(true);
-      await service.updateBulkExpenses(
-        items.map((e) => e.id),
-        items.map((e) => ({ ...e, group: nextGroup })),
+      const res = await service.updateBulkExpenses(
+        expenses.map((e) => e.id),
+        expenses.map((e) => ({ ...e, group })),
       );
       setWorking(false);
+      return res.status < 400;
     },
-    [items, service]
+    [service],
   );
 
   const handleRename = useCallback(async () => {
     const next = renameValue.trim();
     setRenaming(false);
-    if (!next || next === groupName) return;
-    await applyGroupChange(next);
-    navigate(`${Pages.Groups}/${encodeURIComponent(next)}`, { replace: true });
-  }, [renameValue, groupName, applyGroupChange, navigate]);
+    if (!next || next === groupName || items.length === 0) return;
+    if (await setGroupOn(items, next)) {
+      navigate(`${Pages.Groups}/${encodeURIComponent(next)}`, { replace: true });
+    }
+  }, [renameValue, groupName, items, setGroupOn, navigate]);
 
-  const handleClear = useCallback(async () => {
-    setConfirmClear(false);
-    await applyGroupChange(undefined);
+  const handleRemove = useCallback(async () => {
+    const removed = [...items];
+    if (removed.length === 0) return;
+    if (!(await setGroupOn(removed, undefined))) {
+      toaster.create({ title: "Couldn't remove the group", type: "error" });
+      return;
+    }
     navigate(Pages.Groups, { replace: true });
-  }, [applyGroupChange, navigate]);
+    toaster.create({
+      title: `Removed “${groupName}”`,
+      description: `${plural(removed.length, "transaction is", "transactions are")} no longer in a group.`,
+      type: "success",
+      duration: 10000,
+      action: {
+        label: "Undo",
+        onClick: async () => {
+          await service.updateBulkExpenses(
+            removed.map((e) => e.id),
+            removed,
+          );
+        },
+      },
+    });
+  }, [items, groupName, setGroupOn, navigate, service]);
+
+  const showInTransactions = useCallback(() => {
+    setNavFilter([categoryRule("group", groupName)], groupName);
+    navigate(Pages.TableView);
+  }, [groupName, navigate]);
+
+  const trimmed = renameValue.trim();
 
   return (
     <GenericPage
       title={groupName}
       hasRange={false}
       needsData={false}
+      leading={
+        <button className={styles.back} onClick={() => navigate(Pages.Groups)} aria-label="All groups">
+          <FiChevronLeft /> Groups
+        </button>
+      }
       actions={
-        <div style={{ display: "flex", gap: "0.5rem" }}>
+        <div className={styles.actions}>
+          {items.length > 0 && (
+            <Button size="sm" variant="ghost" onClick={showInTransactions}>
+              <FiList /> Show in Transactions
+            </Button>
+          )}
           {!isReserved && items.length > 0 && (
             <>
               <Button
                 size="sm"
-                variant="outline"
+                variant="ghost"
                 disabled={working}
                 onClick={() => {
                   setRenameValue(groupName);
                   setRenaming(true);
                 }}
               >
-                <FiEdit3 />
-                Rename
+                <FiEdit3 /> Rename
               </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                colorPalette={confirmClear ? "red" : undefined}
-                disabled={working}
-                onClick={() => (confirmClear ? handleClear() : setConfirmClear(true))}
-              >
-                <FiTrash2 />
-                {confirmClear ? "Confirm clear?" : "Clear Group"}
+              <Button size="sm" variant="ghost" colorPalette="red" disabled={working} onClick={handleRemove}>
+                <FiTrash2 /> Remove group
               </Button>
             </>
           )}
-          <Button size="sm" variant="outline" onClick={() => navigate(Pages.Groups)}>
-            <FiArrowLeft />
-            All Groups
-          </Button>
         </div>
       }
     >
       <div className={styles.page}>
         {renaming && (
           <div className={styles.renameCard}>
-            <label className={styles.cardLabel} htmlFor="rename-group-input">
+            <label className={styles.renameLabel} htmlFor="rename-group-input">
               Rename “{groupName}”
             </label>
+            <span className={styles.sectionHint}>
+              Renames the group on all {plural(items.length, "transaction", "transactions")}. Picking an existing
+              name merges the two groups.
+            </span>
             <input
               id="rename-group-input"
               className={styles.fieldInput}
@@ -250,33 +330,27 @@ function GroupDetail({ groupName }: { groupName: string }) {
               list="rename-group-options"
             />
             <datalist id="rename-group-options">
-              {[...new Set(allExpenses.map((e) => e.group).filter((g): g is string => !!g && g !== groupName))].map(
-                (g) => (
-                  <option key={g} value={g} />
-                )
-              )}
+              {otherGroups.map((g) => (
+                <option key={g} value={g} />
+              ))}
             </datalist>
             <div className={styles.renameActions}>
-              {renameValue.trim() === INCOME_GROUP && (
-                <span className={styles.valuePos}>Will be classified as Income</span>
+              {trimmed === INCOME_GROUP && (
+                <span className={styles.valuePos}>These will be counted as income, not spending.</span>
               )}
-              {renameValue.trim() === SAVINGS_GROUP && (
-                <span className={styles.valueNeutral}>Will be classified as Savings</span>
+              {trimmed === SAVINGS_GROUP && (
+                <span className={styles.valueNeutral}>These will be counted as savings, not spending.</span>
               )}
               <Button size="sm" variant="ghost" onClick={() => setRenaming(false)}>
                 Cancel
               </Button>
               <Button
                 size="sm"
-                colorPalette="green"
-                disabled={
-                  working ||
-                  renameValue.trim() === "" ||
-                  renameValue.trim() === groupName
-                }
+                colorPalette="blue"
+                disabled={working || trimmed === "" || trimmed === groupName}
                 onClick={handleRename}
               >
-                Save
+                {otherGroups.includes(trimmed) ? "Merge" : "Rename"}
               </Button>
             </div>
           </div>
@@ -285,7 +359,7 @@ function GroupDetail({ groupName }: { groupName: string }) {
           items={items}
           variant="group"
           emptyTitle="Nothing in this group"
-          emptyDescription="The group may have been removed. Go back to see your other groups."
+          emptyDescription="The group may have been removed or renamed."
         />
       </div>
     </GenericPage>

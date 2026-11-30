@@ -5,6 +5,7 @@ export enum API {
   AddManualExpense = "add_expense_manual",
   RemoveExpense = "remove_expense",
   RemoveBulkExpenses = "remove_bulk_expenses",
+  RestoreExpenses = "restore_expenses",
   UpdateBulkExpenses = "update_bulk_expenses",
   SetJsonValue = "store_set_json_value",
   GetJsonValue = "store_get_json_value",
@@ -15,6 +16,15 @@ export enum API {
   ExportAllData = "export_all_data",
   ImportAllData = "import_all_data",
   ReadTextFile = "read_text_file",
+  ShareStartReceiving = "share_start_receiving",
+  ShareStopReceiving = "share_stop_receiving",
+  ShareStartDiscovery = "share_start_discovery",
+  ShareStopDiscovery = "share_stop_discovery",
+  ShareSendData = "share_send_data",
+  ShareTestConnection = "share_test_connection",
+  ShareRestoreBackup = "share_restore_backup",
+  ShareListBackups = "share_list_backups",
+  ShareRespondOffer = "share_respond_offer",
 }
 
 export enum KnownStoreKeys {
@@ -87,6 +97,12 @@ export enum Mode {
   DAILY = "DAILY",
   YEARLY = "YEARLY",
 }
+
+export const MODE_LABELS: Record<Mode, string> = {
+  [Mode.DAILY]: "Daily",
+  [Mode.MONTHLY]: "Monthly",
+  [Mode.YEARLY]: "Yearly",
+};
 
 export enum ExpenseTag {
   Food = "Food",

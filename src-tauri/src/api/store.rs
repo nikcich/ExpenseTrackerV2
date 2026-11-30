@@ -12,7 +12,7 @@ pub struct ExportPayload {
     pub data: Value,
 }
 
-const EXPORT_VERSION: u32 = 1;
+pub const EXPORT_VERSION: u32 = 1;
 
 #[tauri::command]
 pub fn store_set_json_value(
@@ -82,6 +82,16 @@ pub fn import_all_data(
         );
     }
 
+    let backup_path = match crate::share::backup_before_import(&app_handle) {
+        Ok(path) => path,
+        Err(e) => {
+            return Response::err(
+                format!("Couldn't back up your current data, so nothing was imported: {}", e),
+                Option::<Value>::None,
+            )
+        }
+    };
+
     if let Some(obj) = imported.data.as_object() {
         let keys: Vec<String> = obj.keys().cloned().collect();
         for key in &keys {
@@ -99,6 +109,9 @@ pub fn import_all_data(
 
     Response::ok(
         "Data imported successfully".to_string(),
-        Some(serde_json::json!({ "imported_keys": imported.data.as_object().map(|o| o.keys().cloned().collect::<Vec<_>>()).unwrap_or_default() })),
+        Some(serde_json::json!({
+            "imported_keys": imported.data.as_object().map(|o| o.keys().cloned().collect::<Vec<_>>()).unwrap_or_default(),
+            "backup_path": backup_path,
+        })),
     )
 }

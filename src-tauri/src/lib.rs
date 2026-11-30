@@ -7,6 +7,7 @@ mod config;
 pub mod definition;
 mod model;
 pub mod service;
+mod share;
 mod store;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -17,6 +18,7 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_store::Builder::default().build())
+        .manage(share::ShareState::default())
         .setup(|app| {
             // Load the store
             let store = app
@@ -54,11 +56,21 @@ pub fn run() {
             api::csv_opener::add_expense_manual,
             api::csv_opener::remove_expense,
             api::csv_opener::remove_bulk_expenses,
+            api::csv_opener::restore_expenses,
             api::csv_opener::save_csv_to_path,
             api::csv_opener::save_binary_to_path,
             api::csv_opener::read_text_file,
             api::csv_opener::read_csv_preview,
             api::csv_opener::preview_csv_parse,
+            share::share_start_receiving,
+            share::share_stop_receiving,
+            share::share_start_discovery,
+            share::share_stop_discovery,
+            share::share_send_data,
+            share::share_test_connection,
+            share::share_restore_backup,
+            share::share_list_backups,
+            share::share_respond_offer,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

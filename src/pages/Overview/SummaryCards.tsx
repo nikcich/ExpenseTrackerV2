@@ -16,6 +16,8 @@ export const SummaryCards = memo(function SummaryCards({
   ytdSpent,
   ytdNet,
   ytdSavings,
+  showYtd,
+  comparisonLabel,
 }: {
   realIncome: number;
   totalSpent: number;
@@ -29,12 +31,14 @@ export const SummaryCards = memo(function SummaryCards({
   ytdSpent: number;
   ytdNet: number;
   ytdSavings: number;
+  showYtd: boolean;
+  comparisonLabel: string | null;
 }) {
   const savingsRate = realIncome > 0 ? (savings / realIncome) * 100 : 0;
 
   const cards = [
     {
-      label: "Real Income",
+      label: "Income",
       value: realIncome,
       caption: "paychecks, refunds",
       prev: prevRealIncome,
@@ -80,10 +84,15 @@ export const SummaryCards = memo(function SummaryCards({
           <span className={`${styles.cardValue} ${c.valueClass}`}>
             {formatCurrency(c.value)}
           </span>
+          {comparisonLabel && (
+            <span className={styles.cardComparison}>
+              <Delta current={c.value} previous={c.prev} goodUp={c.goodUp} />
+              <span className={styles.cardComparisonLabel}>{comparisonLabel}</span>
+            </span>
+          )}
           {c.rate && <span className={styles.cardRate}>{c.rate} savings rate</span>}
-          <span className={styles.cardYtd}>YTD: {formatCurrency(c.ytd)}</span>
+          {showYtd && <span className={styles.cardYtd}>{formatCurrency(c.ytd)} this year</span>}
           <span className={styles.cardCaption}>{c.caption}</span>
-          <Delta current={c.value} previous={c.prev} goodUp={c.goodUp} />
         </div>
       ))}
     </div>

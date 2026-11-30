@@ -2,10 +2,11 @@ import { GenericPage } from "@/components/GenericPage/GenericPage";
 import { BrushScrubber } from "@/components/Brush/BrushScrubber";
 import { Navigate, useNavigate, useParams } from "react-router-dom";
 import { SegmentGroup } from "@chakra-ui/react";
-import { LuArrowLeft } from "react-icons/lu";
-import { Mode } from "@/types/types";
+import { FiChevronLeft, FiMousePointer } from "react-icons/fi";
+import { Mode, MODE_LABELS } from "@/types/types";
 import { Pages } from "@/types/routes";
 import { getChartWidgetDef } from "./widgets";
+import { useChartInsights } from "./chartInsights";
 import {
   ChartWidgetType,
   setChartMode,
@@ -17,6 +18,7 @@ export function ChartDetail() {
   const { type } = useParams<{ type: string }>();
   const navigate = useNavigate();
   const def = getChartWidgetDef(type as ChartWidgetType);
+  const insights = useChartInsights();
   const mode = useChartMode(
     def?.type as ChartWidgetType,
     def?.defaultMode ?? Mode.MONTHLY
@@ -27,6 +29,7 @@ export function ChartDetail() {
   }
 
   const Comp = def.Component;
+  const insight = insights[def.type];
   return (
     <GenericPage
       title={def.label}
@@ -38,7 +41,7 @@ export function ChartDetail() {
           onClick={() => navigate(Pages.Charts)}
           aria-label="Back to all charts"
         >
-          <LuArrowLeft size={14} /> All charts
+          <FiChevronLeft /> Charts
         </button>
       }
       actions={
@@ -49,14 +52,35 @@ export function ChartDetail() {
               onValueChange={(e) => setChartMode(def.type, e.value as Mode)}
             >
               <SegmentGroup.Indicator />
-              <SegmentGroup.Items items={def.modes} />
+              <SegmentGroup.Items items={def.modes.map((m) => ({ value: m, label: MODE_LABELS[m] }))} />
             </SegmentGroup.Root>
           )}
         </>
       }
     >
       <div className={styles.page}>
-        <Comp mode={mode} />
+        {(insight || def.drillable) && (
+          <div className={styles.insightStrip}>
+            {insight && (
+              <span className={styles.insight}>
+                <strong
+                  className={insight.tone === "positive" ? styles.positive : insight.tone === "negative" ? styles.negative : undefined}
+                >
+                  {insight.value}
+                </strong>
+                <span className={styles.insightCaption}>{insight.caption}</span>
+              </span>
+            )}
+            {def.drillable && (
+              <span className={styles.hint}>
+                <FiMousePointer /> Click a bar to see the transactions behind it
+              </span>
+            )}
+          </div>
+        )}
+        <div className={styles.chart}>
+          <Comp mode={mode} />
+        </div>
       </div>
     </GenericPage>
   );

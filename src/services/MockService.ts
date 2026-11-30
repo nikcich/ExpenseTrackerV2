@@ -1,6 +1,7 @@
 import { BehaviorSubject } from "rxjs";
 import { KnownStoreKeys, type Expense, type PreviewResult, type Response } from "@/types/types";
 import { createMockData } from "@/types/mockExpenses";
+import { MockShareSimulator } from "./MockShareSimulator";
 import type {
   CsvParseResponse,
   ExpenseTrackerService,
@@ -8,6 +9,12 @@ import type {
   ImportAllDataResponse,
   OpenFileDialogOptions,
   SaveFileDialogOptions,
+  ShareBackup,
+  ShareDecision,
+  ShareEvent,
+  SharePeer,
+  ShareReceiveInfo,
+  ShareSendResult,
   Unsubscribe,
   UpdateCheckResult,
 } from "./ExpenseTrackerService";
@@ -38,6 +45,16 @@ const downloadBlob =(blob: Blob, path: string) => {
 export class MockService implements ExpenseTrackerService {
   private store: Record<string, unknown> = createMockData();
   private changed$ = new BehaviorSubject<string | null>(null);
+  private share = new MockShareSimulator(
+    () => this.store,
+    (next) => this.replaceStore(next),
+  );
+
+  private replaceStore(next: Record<string, unknown>) {
+    const keys = new Set([...Object.keys(this.store), ...Object.keys(next)]);
+    this.store = next;
+    keys.forEach((key) => this.changed$.next(key));
+  }
 
   private expensesMap(): Record<string, Expense> {
     return this.store[KnownStoreKeys.Expenses] as Record<string, Expense>;
@@ -101,6 +118,19 @@ export class MockService implements ExpenseTrackerService {
     this.store[KnownStoreKeys.Expenses] = map;
     this.changed$.next(KnownStoreKeys.Expenses);
     return ok(null);
+  }
+
+  async restoreExpenses(expenses: Expense[]): Promise<Response<number>> {
+    const map = { ...this.expensesMap() };
+    let restored = 0;
+    for (const expense of expenses) {
+      if (!expense.id || expense.id in map) continue;
+      map[expense.id] = expense;
+      restored++;
+    }
+    this.store[KnownStoreKeys.Expenses] = map;
+    this.changed$.next(KnownStoreKeys.Expenses);
+    return ok(restored);
   }
 
   async openCsvFromPath(
@@ -179,5 +209,45 @@ export class MockService implements ExpenseTrackerService {
 
   async installUpdate(): Promise<void> {
     throw new Error("No update available");
+  }
+
+  async startShareReceiving(): Promise<Response<ShareReceiveInfo>> {
+    return this.share.startReceiving();
+  }
+
+  async stopShareReceiving(): Promise<Response<null>> {
+    return this.share.stopReceiving();
+  }
+
+  async startShareDiscovery(): Promise<Response<null>> {
+    return this.share.startDiscovery();
+  }
+
+  async stopShareDiscovery(): Promise<Response<null>> {
+    return this.share.stopDiscovery();
+  }
+
+  async sendShareData(peer: SharePeer, _code: string): Promise<Response<ShareSendResult>> {
+    return this.share.sendData(peer);
+  }
+
+  async testShareConnection(peer: SharePeer, _code: string): Promise<Response<ShareSendResult>> {
+    return this.share.testConnection(peer);
+  }
+
+  async respondShareOffer(offerId: string, decision: ShareDecision): Promise<Response<null>> {
+    return this.share.respond(offerId, decision);
+  }
+
+  async restoreShareBackup(path: string): Promise<Response<null>> {
+    return this.share.restore(path);
+  }
+
+  async listShareBackups(): Promise<Response<ShareBackup[]>> {
+    return this.share.listBackups();
+  }
+
+  onShareEvent(callback: (event: ShareEvent) => void): Unsubscribe {
+    return this.share.onEvent(callback);
   }
 }

@@ -174,6 +174,23 @@ impl ExpenseStore {
         Ok(true)
     }
 
+    pub fn restore_expenses(&self, expenses: Vec<Expense>) -> Result<usize, Box<dyn StdError>> {
+        let mut data = self.load_expenses()?.unwrap_or_default();
+        let mut restored = 0;
+        for expense in expenses {
+            let id = expense.get_id().to_string();
+            if id.is_empty() || data.contains_key(&id) {
+                continue;
+            }
+            data.insert(id, expense);
+            restored += 1;
+        }
+        if restored > 0 {
+            self.save_expenses(&data)?;
+        }
+        Ok(restored)
+    }
+
     pub fn remove_expense(&self, hash: &String) -> Result<bool, Box<dyn StdError>> {
         let mut data = match self.load_expenses()? {
             Some(data) => data,
@@ -286,6 +303,11 @@ impl ExpenseStore {
 
     pub fn get_all_store_data(&self) -> Value {
         self.get_store_data()
+    }
+
+    pub fn replace_all_store_data(&self, data: &Value) -> Result<(), Box<dyn StdError>> {
+        self.save_store_data(data)?;
+        Ok(())
     }
 
     pub fn get_json_value(&self, key: &str) -> Result<Option<Value>, Box<dyn StdError>> {

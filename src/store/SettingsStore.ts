@@ -1,6 +1,6 @@
 import { createStore } from "./generic-store";
 
-type Settings = {
+export type Settings = {
   disabledTags: string[];
   disabledGroups: string[];
   mockDataEnabled: boolean;

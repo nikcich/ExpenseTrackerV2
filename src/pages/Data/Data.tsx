@@ -14,10 +14,12 @@ import { useLocation } from "react-router-dom";
 import {
   downloadExpensesCSV,
   exportAllData,
-  importAllData,
 } from "@/utils/download";
 import { toaster } from "@/components/ui/toaster";
 import styles from "./Data.module.scss";
+import { NearbyShareCard } from "@/components/LocalShare/NearbyShareCard";
+import { AutomaticBackups } from "@/components/AutomaticBackups/AutomaticBackups";
+import { importBackupWithUndo } from "@/utils/backup-import";
 
 const emptyForm = (): Omit<DynamicCsvDefinition, "id"> => ({
   name: "",
@@ -252,25 +254,6 @@ export function Data() {
     }
   }, []);
 
-  const handleImportBackup = useCallback(async () => {
-    try {
-      const keys = await importAllData();
-      if (keys.length > 0) {
-        toaster.create({
-          title: "Import complete",
-          description: `Imported: ${keys.join(", ")}`,
-          type: "success",
-        });
-      }
-    } catch (e) {
-      toaster.create({
-        title: "Import failed",
-        description: String(e),
-        type: "error",
-      });
-    }
-  }, []);
-
   const maxCols =
     previewData.length > 0
       ? Math.max(...previewData.map((r) => r.length))
@@ -355,7 +338,8 @@ export function Data() {
           <span className={styles.sectionTitle}>Export & Backup</span>
           <span className={styles.emptyText}>
             Export all expenses to CSV, back up the full dataset to JSON, or
-            restore from a previous backup.
+            import a previous backup. Importing saves your current data first,
+            so you can undo it.
           </span>
           <div className={styles.actionsRow}>
             <button className={styles.primaryBtn} onClick={handleExportCsv}>
@@ -364,11 +348,14 @@ export function Data() {
             <button className={styles.primaryBtn} onClick={handleExportBackup}>
               Export Full Backup
             </button>
-            <button className={styles.btn} onClick={handleImportBackup}>
-              Import Backup
+            <button className={styles.btn} onClick={importBackupWithUndo}>
+              Import Backup…
             </button>
           </div>
+          <AutomaticBackups />
         </div>
+
+        <NearbyShareCard />
 
         <div className={styles.section}>
           <span className={styles.sectionTitle}>CSV Preview</span>

@@ -30,6 +30,7 @@ export type ExportAllDataResponse = {
 
 export type ImportAllDataResponse = {
   imported_keys: string[];
+  backup_path?: string;
 };
 
 export type UpdateCheckResult = {
@@ -39,6 +40,53 @@ export type UpdateCheckResult = {
   url?: string;
   body?: string;
 };
+
+export type SharePeer = {
+  id: string;
+  name: string;
+  addresses: string[];
+  port: number;
+};
+
+export type ShareReceiveInfo = {
+  code: string;
+  deviceName: string;
+  port: number;
+};
+
+export type ShareSendResult = {
+  accepted: boolean;
+  message: string;
+};
+
+export type ShareTransferSummary = {
+  expenses: number;
+  otherRecords: number;
+  firstDate: string | null;
+  lastDate: string | null;
+  bytes: number;
+};
+
+export type ShareDecision = "decline" | "merge" | "replace";
+
+export type ShareBackup = {
+  path: string;
+  createdAt: string | null;
+  reason: "merge" | "replace" | "restore" | "import" | null;
+  fromName: string | null;
+  expenses: number;
+};
+
+export type ShareEvent =
+  | { type: "peerFound"; peer: SharePeer }
+  | { type: "peerLost"; id: string }
+  | { type: "offer"; offerId: string; fromName: string; summary: ShareTransferSummary }
+  | { type: "offerExpired"; offerId: string }
+  | { type: "applied"; offerId: string; fromName: string; message: string; backupPath: string }
+  | { type: "transferFailed"; offerId: string; fromName: string; reason: string }
+  | { type: "pinged"; fromName: string }
+  | { type: "backupsChanged" }
+  | { type: "receiveStopped"; reason: string };
 
 export interface ExpenseTrackerService {
   getStoreValue<T>(key: string): Promise<Response<T>>;
@@ -53,6 +101,7 @@ export interface ExpenseTrackerService {
   ): Promise<Response<null>>;
   removeExpense(hash: string): Promise<Response<null>>;
   removeBulkExpenses(hashes: string[]): Promise<Response<null>>;
+  restoreExpenses(expenses: Expense[]): Promise<Response<number>>;
 
   openCsvFromPath(
     file: string,
@@ -83,4 +132,15 @@ export interface ExpenseTrackerService {
   getAppVersion(): Promise<string>;
   checkForUpdates(): Promise<UpdateCheckResult>;
   installUpdate(): Promise<void>;
+
+  startShareReceiving(): Promise<Response<ShareReceiveInfo>>;
+  stopShareReceiving(): Promise<Response<null>>;
+  startShareDiscovery(): Promise<Response<null>>;
+  stopShareDiscovery(): Promise<Response<null>>;
+  sendShareData(peer: SharePeer, code: string): Promise<Response<ShareSendResult>>;
+  testShareConnection(peer: SharePeer, code: string): Promise<Response<ShareSendResult>>;
+  respondShareOffer(offerId: string, decision: ShareDecision): Promise<Response<null>>;
+  restoreShareBackup(path: string): Promise<Response<null>>;
+  listShareBackups(): Promise<Response<ShareBackup[]>>;
+  onShareEvent(callback: (event: ShareEvent) => void): Unsubscribe;
 }

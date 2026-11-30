@@ -1,18 +1,23 @@
-import { useCallback, useMemo, useState } from "react";
-import cx from "classnames";
+import { useCallback, useMemo } from "react";
 import type { Sale, Stock } from "@/types/types";
-import { formatShortDate, preventDoubleClick } from "@/utils/utils";
-import { EntityTable } from "./EntityTable";
+import { formatShortDate } from "@/utils/utils";
+import {
+  NumberInput,
+  RecordActions,
+  RecordField,
+  RecordFields,
+  RecordList,
+  RecordRow,
+  RecordSection,
+  recordInputClass,
+  useRecordEditor,
+} from "@/components/RecordList/RecordList";
 import { formatRsuMoney } from "./rsuPageUtils";
 import styles from "./RSU.module.scss";
 
-const emptySale = (): Partial<Sale> => ({
-  stockId: "",
-  date: "",
-  shares: 0,
-  salePrice: 0,
-  basisPrice: 0,
-});
+const emptySale = (): Partial<Sale> => ({ stockId: "", date: "", shares: 0, salePrice: 0, basisPrice: 0 });
+
+const signedMoney = (n: number) => `${n >= 0 ? "+" : "−"}${formatRsuMoney(Math.abs(n))}`;
 
 export function SalesSection({
   sales,
@@ -29,160 +34,108 @@ export function SalesSection({
   onUpdate: (id: string, sale: Sale) => void;
   onRemove: (id: string) => void;
 }) {
-  const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState<Partial<Sale>>(emptySale());
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const editor = useRecordEditor<Sale>(emptySale);
+  const { form, patch } = editor;
+  const valid = !!form.stockId && !!form.date && !!form.shares && !!form.salePrice && !!form.basisPrice;
 
   const sortedSales = useMemo(
     () => [...sales].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()),
-    [sales]
+    [sales],
   );
 
-  const cancel = () => {
-    setForm(emptySale());
-    setShowForm(false);
-    setEditingId(null);
+  const startNew = () => {
+    editor.startNew();
+    if (stocks.length === 1) patch({ stockId: stocks[0].id });
   };
 
-  const save = useCallback(
-    preventDoubleClick(() => {
-      if (!form.stockId || !form.date || !form.shares || !form.salePrice || !form.basisPrice) return;
-      const sale: Sale = {
-        id: editingId ?? "",
-        stockId: form.stockId,
-        date: form.date,
-        shares: Number(form.shares),
-        salePrice: Number(form.salePrice),
-        basisPrice: Number(form.basisPrice),
-      };
-      if (editingId) onUpdate(editingId, sale);
-      else onAdd(sale);
-      cancel();
-    }),
-    [form, editingId, onAdd, onUpdate]
+  const save = useCallback(() => {
+    if (!valid) return;
+    const sale: Sale = {
+      id: editor.isNew ? "" : (editor.editingId ?? ""),
+      stockId: form.stockId!,
+      date: form.date!,
+      shares: Number(form.shares),
+      salePrice: Number(form.salePrice),
+      basisPrice: Number(form.basisPrice),
+    };
+    if (editor.isNew) onAdd(sale);
+    else onUpdate(sale.id, sale);
+    editor.close();
+  }, [valid, form, editor, onAdd, onUpdate]);
+
+  const gainPreview =
+    form.shares && form.salePrice && form.basisPrice
+      ? `${signedMoney((Number(form.salePrice) - Number(form.basisPrice)) * Number(form.shares))} gain`
+      : undefined;
+
+  const fields = (
+    <RecordFields>
+      <RecordField label="Stock">
+        <select className={recordInputClass} value={form.stockId ?? ""} onChange={(e) => patch({ stockId: e.target.value })}>
+          <option value="">Choose a stock…</option>
+          {stocks.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.ticker}
+            </option>
+          ))}
+        </select>
+      </RecordField>
+      <RecordField label="Sold on">
+        <input className={recordInputClass} type="date" value={form.date ?? ""} onChange={(e) => patch({ date: e.target.value })} />
+      </RecordField>
+      <RecordField label="Shares sold">
+        <NumberInput value={form.shares} onChange={(n) => patch({ shares: n })} />
+      </RecordField>
+      <RecordField label="Sale price per share">
+        <NumberInput value={form.salePrice} onChange={(n) => patch({ salePrice: n })} />
+      </RecordField>
+      <RecordField label="Cost basis per share" hint={gainPreview}>
+        <NumberInput value={form.basisPrice} onChange={(n) => patch({ basisPrice: n })} />
+      </RecordField>
+    </RecordFields>
   );
 
   return (
-    <div className={styles.section}>
-      <div className={styles.sectionHeader}>
-        <span className={styles.sectionTitle}>Sales</span>
-        <button
-          className={styles.addBtn}
-          onClick={() => {
-            cancel();
-            setShowForm(!showForm);
-          }}
-        >
-          {showForm ? "Cancel" : "+ Add Sale"}
-        </button>
-      </div>
-
-      {showForm && (
-        <div className={styles.inlineForm}>
-          <div className={styles.field}>
-            <span className={styles.fieldLabel}>Stock</span>
-            <select
-              className={styles.fieldInput}
-              value={form.stockId ?? ""}
-              onChange={(e) => setForm({ ...form, stockId: e.target.value })}
+    <RecordSection
+      title="Sales"
+      description="Shares you sold, so gains are counted and your holdings stay accurate."
+      addLabel="Add sale"
+      onAdd={stocks.length > 0 ? startNew : undefined}
+    >
+      <RecordList empty={stocks.length === 0 ? "Add a stock first." : "No sales recorded yet."}>
+        {editor.isNew && (
+          <RecordRow title="New sale" expanded onToggle={editor.close}>
+            {fields}
+            <RecordActions onCancel={editor.close} onSave={save} saveLabel="Add sale" saveDisabled={!valid} />
+          </RecordRow>
+        )}
+        {sortedSales.map((s) => {
+          const gain = (s.salePrice - s.basisPrice) * s.shares;
+          return (
+            <RecordRow
+              key={s.id}
+              title={formatShortDate(s.date)}
+              summary={`${stockMap.get(s.stockId)?.ticker ?? "—"} · ${s.shares.toLocaleString()} shares at ${formatRsuMoney(
+                s.salePrice,
+              )} (basis ${formatRsuMoney(s.basisPrice)})`}
+              trailing={<span className={gain >= 0 ? styles.money : styles.debtColor}>{signedMoney(gain)}</span>}
+              expanded={editor.editingId === s.id}
+              onToggle={() => editor.toggle(s)}
             >
-              <option value="">Select stock...</option>
-              {stocks.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.ticker}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className={styles.field}>
-            <span className={styles.fieldLabel}>Date</span>
-            <input
-              className={styles.fieldInput}
-              type="date"
-              value={form.date ?? ""}
-              onChange={(e) => setForm({ ...form, date: e.target.value })}
-            />
-          </div>
-          <div className={styles.field}>
-            <span className={styles.fieldLabel}>Shares</span>
-            <input
-              className={styles.fieldInput}
-              type="number"
-              step="any"
-              value={form.shares ?? ""}
-              onChange={(e) => setForm({ ...form, shares: Number(e.target.value) })}
-            />
-          </div>
-          <div className={styles.field}>
-            <span className={styles.fieldLabel}>Sale Price</span>
-            <input
-              className={styles.fieldInput}
-              type="number"
-              step="any"
-              value={form.salePrice ?? ""}
-              onChange={(e) => setForm({ ...form, salePrice: Number(e.target.value) })}
-            />
-          </div>
-          <div className={styles.field}>
-            <span className={styles.fieldLabel}>Basis Price</span>
-            <input
-              className={styles.fieldInput}
-              type="number"
-              step="any"
-              value={form.basisPrice ?? ""}
-              onChange={(e) => setForm({ ...form, basisPrice: Number(e.target.value) })}
-            />
-          </div>
-          <div className={styles.formActions}>
-            <button className={styles.saveBtn} onClick={save}>
-              Save
-            </button>
-            <button className={styles.cancelBtn} onClick={cancel}>
-              Cancel
-            </button>
-          </div>
-        </div>
-      )}
-
-      {sortedSales.length > 0 && (
-        <EntityTable
-          columns={[
-            { header: "Stock", render: (s) => stockMap.get(s.stockId)?.ticker ?? "—" },
-            { header: "Date", render: (s) => formatShortDate(s.date) },
-            { header: "Shares", render: (s) => s.shares.toLocaleString() },
-            {
-              header: "Sale Price",
-              align: "right",
-              render: (s) => formatRsuMoney(s.salePrice),
-            },
-            {
-              header: "Basis Price",
-              align: "right",
-              render: (s) => formatRsuMoney(s.basisPrice),
-            },
-            {
-              header: "Proceeds",
-              align: "right",
-              render: (s) => {
-                const proceeds = (s.salePrice - s.basisPrice) * s.shares;
-                return (
-                  <span className={cx(proceeds >= 0 ? styles.money : styles.debtColor)}>
-                    {proceeds >= 0 ? "+" : ""}
-                    {formatRsuMoney(proceeds)}
-                  </span>
-                );
-              },
-            },
-          ]}
-          rows={sortedSales}
-          onEdit={(s) => {
-            setForm({ ...s });
-            setEditingId(s.id);
-            setShowForm(true);
-          }}
-          onDelete={(s) => onRemove(s.id)}
-        />
-      )}
-    </div>
+              {fields}
+              <RecordActions
+                onDelete={() => {
+                  onRemove(s.id);
+                  editor.close();
+                }}
+                onCancel={editor.close}
+                onSave={save}
+                saveDisabled={!valid}
+              />
+            </RecordRow>
+          );
+        })}
+      </RecordList>
+    </RecordSection>
   );
 }

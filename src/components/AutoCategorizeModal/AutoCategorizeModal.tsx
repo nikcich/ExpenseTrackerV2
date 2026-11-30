@@ -1,25 +1,65 @@
 import { closeAllOverlays, Overlay } from "@/store/OverlayStore";
 import { GenericModal } from "../GenericModal/GenericModal";
-import { Button, SegmentGroup, Spinner } from "@chakra-ui/react";
+import { ModalHeader } from "../GenericModal/ModalHeader";
+import { Button, SegmentGroup } from "@chakra-ui/react";
 import { useCallback, useMemo, useState } from "react";
+import { format } from "date-fns";
+import { FiChevronRight, FiCornerUpLeft } from "react-icons/fi";
 import { useExpensesStore } from "@/store/store";
 import { Expense, Tag } from "@/types/types";
-import { AutoCategorizeMode, CategorizeSuggestion, computeSuggestions } from "@/utils/auto-categorize";
-import { formatCurrency } from "@/utils/utils";
-import { format } from "date-fns";
+import { AutoCategorizeMode, computeSuggestions, normalizeDescription } from "@/utils/auto-categorize";
+import { formatCurrency, parseLocalDate } from "@/utils/utils";
 import { toaster } from "@/components/ui/toaster";
 import { useSettingsStore } from "@/store/SettingsStore";
+import { useAllGroups, useAllTags } from "@/utils/tags";
+import { INCOME_GROUP, SAVINGS_GROUP } from "@/utils/expense-utils";
 import { useExpenseTrackerService } from "@/services/ServiceProvider";
 import styles from "./AutoCategorizeModal.module.scss";
 
-const acceptLabelFor = (mode: AutoCategorizeMode) =>
-  mode === "tags" ? "Add tag" : "Set group";
+type Cluster = {
+  key: string;
+  label: string;
+  suggested: string;
+  items: Expense[];
+  total: number;
+  first: Date;
+  last: Date;
+};
 
-const applySuggestion = (e: Expense, mode: AutoCategorizeMode, suggested: string): Expense => {
-  if (mode === "tags") {
-    return { ...e, tags: [suggested as Tag] };
+type LastAction = { originals: Expense[]; label: string };
+
+const plural = (n: number, one: string, many: string) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
+
+const formatSpan = (first: Date, last: Date) => {
+  const a = format(first, "MMM yyyy");
+  const b = format(last, "MMM yyyy");
+  return a === b ? a : `${format(first, "MMM")} – ${b}`;
+};
+
+const buildClusters = (expenses: Expense[], mode: AutoCategorizeMode): Cluster[] => {
+  const byKey = new Map<string, Cluster>();
+  for (const s of computeSuggestions(expenses, mode)) {
+    const key = `${normalizeDescription(s.expense.description)}|${s.suggested}`;
+    const date = parseLocalDate(s.expense.date);
+    const cluster = byKey.get(key);
+    if (cluster) {
+      cluster.items.push(s.expense);
+      cluster.total += s.expense.amount;
+      if (date < cluster.first) cluster.first = date;
+      if (date > cluster.last) cluster.last = date;
+    } else {
+      byKey.set(key, {
+        key,
+        label: s.expense.description || "(no description)",
+        suggested: s.suggested,
+        items: [s.expense],
+        total: s.expense.amount,
+        first: date,
+        last: date,
+      });
+    }
   }
-  return { ...e, group: suggested };
+  return [...byKey.values()].sort((a, b) => b.items.length - a.items.length || b.total - a.total);
 };
 
 export const AutoCategorizeModal = () => {
@@ -27,153 +67,240 @@ export const AutoCategorizeModal = () => {
   const { value: allExpenses } = useExpensesStore();
   const disabledTags = useSettingsStore("disabledTags");
   const disabledGroups = useSettingsStore("disabledGroups");
+  const allTags = useAllTags();
+  const allGroups = useAllGroups();
 
   const [mode, setMode] = useState<AutoCategorizeMode>("tags");
-  const [declined, setDeclined] = useState<Set<string>>(new Set());
-  const [acceptedCount, setAcceptedCount] = useState(0);
-  const [declinedCount, setDeclinedCount] = useState(0);
-  const [busyIds, setBusyIds] = useState<Set<string>>(new Set());
+  const [skipped, setSkipped] = useState<Set<string>>(new Set());
+  const [choices, setChoices] = useState<Record<string, string>>({});
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [reviewed, setReviewed] = useState(0);
+  const [lastAction, setLastAction] = useState<LastAction | null>(null);
 
-  const suggestions = useMemo<CategorizeSuggestion[]>(() => {
-    if (!allExpenses) return [];
-    return computeSuggestions(allExpenses, mode).filter(
-      (s) => !declined.has(s.expense.id)
-    );
-  }, [allExpenses, mode, declined]);
+  const clusters = useMemo(
+    () => buildClusters(allExpenses ?? [], mode).filter((c) => !skipped.has(c.key)),
+    [allExpenses, mode, skipped],
+  );
 
-  const handleModeChange = (next: AutoCategorizeMode) => {
+  const options = useMemo(
+    () =>
+      mode === "tags"
+        ? [...allTags].sort()
+        : allGroups.filter((g) => g !== INCOME_GROUP && g !== SAVINGS_GROUP),
+    [mode, allTags, allGroups],
+  );
+
+  const remainingEntries = clusters.reduce((sum, c) => sum + c.items.length, 0);
+  const total = remainingEntries + reviewed;
+
+  const choiceFor = (c: Cluster) => choices[c.key] ?? c.suggested;
+  const isHidden = (target: string) =>
+    mode === "tags" ? disabledTags.includes(target) : disabledGroups.includes(target);
+
+  const changeMode = (next: AutoCategorizeMode) => {
     setMode(next);
-    setDeclined(new Set());
-    setAcceptedCount(0);
-    setDeclinedCount(0);
+    setSkipped(new Set());
+    setChoices({});
+    setExpanded(null);
+    setReviewed(0);
+    setLastAction(null);
   };
 
-  const handleDecline = useCallback((id: string) => {
-    setDeclined((prev) => new Set(prev).add(id));
-    setDeclinedCount((c) => c + 1);
-  }, []);
-
-  const handleAccept = useCallback(
-    async (s: CategorizeSuggestion) => {
-      setBusyIds((prev) => new Set(prev).add(s.expense.id));
-      const updated = applySuggestion(s.expense, mode, s.suggested);
-
-      const res = await service.updateExpense(updated.id, updated);
-
-      setBusyIds((prev) => {
-        const next = new Set(prev);
-        next.delete(s.expense.id);
-        return next;
-      });
-
+  const apply = useCallback(
+    async (targets: { cluster: Cluster; target: string }[], label: string) => {
+      const originals = targets.flatMap((t) => t.cluster.items);
+      const updated = targets.flatMap(({ cluster, target }) =>
+        cluster.items.map((e) => (mode === "tags" ? { ...e, tags: [target as Tag] } : { ...e, group: target })),
+      );
+      setBusy(true);
+      const res = await service.updateBulkExpenses(
+        updated.map((e) => e.id),
+        updated,
+      );
+      setBusy(false);
       if (res.status >= 400) {
-        toaster.create({
-          title: "Failed to update",
-          description: res.header,
-          type: "error",
-        });
+        toaster.create({ title: "Couldn't update", description: res.header, type: "error" });
         return;
       }
-
-      setDeclined((prev) => new Set(prev).add(s.expense.id));
-      setAcceptedCount((c) => c + 1);
+      setReviewed((n) => n + originals.length);
+      setExpanded(null);
+      setLastAction({ originals, label });
     },
-    [mode, service]
+    [mode, service],
   );
 
-  const hasDisabledRule = useCallback(
-    (suggested: string) =>
-      mode === "tags" ? disabledTags.includes(suggested) : disabledGroups.includes(suggested),
-    [mode, disabledTags, disabledGroups]
-  );
+  const skip = (c: Cluster) => {
+    setSkipped((prev) => new Set(prev).add(c.key));
+    setReviewed((n) => n + c.items.length);
+    setExpanded(null);
+  };
 
-  const total = suggestions.length + acceptedCount + declinedCount;
+  const undo = async () => {
+    if (!lastAction) return;
+    setBusy(true);
+    const res = await service.updateBulkExpenses(
+      lastAction.originals.map((e) => e.id),
+      lastAction.originals,
+    );
+    setBusy(false);
+    if (res.status >= 400) {
+      toaster.create({ title: "Couldn't undo", description: res.header, type: "error" });
+      return;
+    }
+    setReviewed((n) => Math.max(0, n - lastAction.originals.length));
+    setLastAction(null);
+  };
+
+  const applicable = clusters.filter((c) => !isHidden(choiceFor(c)));
 
   return (
     <GenericModal overlay={Overlay.AutoCategorizeModal} fullscreen>
       <div className={styles.root}>
-      <div className={styles.header}>
-        <span className={styles.title}>Auto-Categorize</span>
-        <span className={styles.subtitle}>
-          Suggests a tag or group for untagged entries by matching them to other
-          entries with the same description. Accept to apply, decline to skip.
-        </span>
-      </div>
+        <ModalHeader
+          title="Auto-categorize"
+          description={`Finds uncategorized expenses whose description matches ones you've already ${
+            mode === "tags" ? "tagged" : "grouped"
+          }. Entries with the same description are grouped, so one click handles all of them.`}
+        />
 
-      <div className={styles.modeRow}>
-        <SegmentGroup.Root
-          size="xs"
-          value={mode}
-          onValueChange={(e) => handleModeChange(e.value as AutoCategorizeMode)}
-        >
-          <SegmentGroup.Indicator />
-          <SegmentGroup.Items items={["tags", "groups"]} />
-        </SegmentGroup.Root>
-        <span className={styles.summary}>
-          {suggestions.length} suggestion{suggestions.length === 1 ? "" : "s"}
-          {acceptedCount > 0 && ` · ${acceptedCount} accepted`}
-          {declinedCount > 0 && ` · ${declinedCount} declined`}
-        </span>
-      </div>
-
-      {suggestions.length === 0 ? (
-        <div className={styles.empty}>
-          {mode === "tags"
-            ? "No untagged expenses with a matching tagged entry."
-            : "No expenses without a group with a matching grouped entry."}
+        <div className={styles.toolbar}>
+          <SegmentGroup.Root size="sm" value={mode} onValueChange={(e) => changeMode(e.value as AutoCategorizeMode)}>
+            <SegmentGroup.Indicator />
+            <SegmentGroup.Items
+              items={[
+                { value: "tags", label: "Tags" },
+                { value: "groups", label: "Groups" },
+              ]}
+            />
+          </SegmentGroup.Root>
+          <span className={styles.summary}>
+            {clusters.length === 0
+              ? reviewed > 0
+                ? `All ${plural(reviewed, "entry", "entries")} reviewed`
+                : ""
+              : `${plural(remainingEntries, "entry", "entries")} in ${plural(clusters.length, "group", "groups")} to review`}
+          </span>
         </div>
-      ) : (
-        <div className={styles.list}>
-          {suggestions.map((s) => {
-            const disabled = hasDisabledRule(s.suggested);
-            return (
-              <div key={s.expense.id} className={styles.row}>
-                <div className={styles.desc}>
-                  <span className={styles.descMain}>{s.expense.description || "(no description)"}</span>
-                  <span className={styles.descMeta}>
-                    <span>{format(new Date(s.expense.date), "MMM d, yyyy")}</span>
-                    <span>{formatCurrency(s.expense.amount)}</span>
-                  </span>
-                </div>
-                <span className={styles.suggestion}>{s.suggested}</span>
-                <span className={styles.matchCount}>
-                  {s.matchCount} similar
-                </span>
-                <div className={styles.actions}>
-                  <button
-                    className={`${styles.actionBtn} ${styles.accept}`}
-                    disabled={busyIds.has(s.expense.id) || disabled}
-                    onClick={() => handleAccept(s)}
-                  >
-                    {busyIds.has(s.expense.id) ? (
-                      <Spinner size="xs" />
-                    ) : disabled ? (
-                      "Hidden"
-                    ) : (
-                      acceptLabelFor(mode)
-                    )}
-                  </button>
-                  <button
-                    className={`${styles.actionBtn} ${styles.decline}`}
-                    onClick={() => handleDecline(s.expense.id)}
-                  >
-                    Decline
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
 
-      <div className={styles.footer}>
-        <span className={styles.progressHint}>
-          {Math.min(acceptedCount + declinedCount, total)} of {total} reviewed
-        </span>
-        <Button variant="ghost" onClick={closeAllOverlays}>
-          Close
-        </Button>
-      </div>
+        {total > 0 && (
+          <div className={styles.progress} aria-hidden>
+            <span className={styles.progressFill} style={{ width: `${(reviewed / total) * 100}%` }} />
+          </div>
+        )}
+
+        {clusters.length === 0 ? (
+          <div className={styles.empty}>
+            <span className={styles.emptyTitle}>{reviewed > 0 ? "All done" : "Nothing to suggest"}</span>
+            <span className={styles.emptyText}>
+              {reviewed > 0
+                ? "Every suggestion has been applied or skipped."
+                : mode === "tags"
+                  ? "No untagged expense matches the description of one you've already tagged."
+                  : "No expense without a group matches the description of one that has a group."}
+            </span>
+          </div>
+        ) : (
+          <div className={styles.list}>
+            {clusters.map((c) => {
+              const target = choiceFor(c);
+              const hidden = isHidden(target);
+              const isOpen = expanded === c.key;
+              return (
+                <div key={c.key} className={`${styles.cluster} ${isOpen ? styles.clusterOpen : ""}`}>
+                  <div className={styles.clusterRow}>
+                    <button
+                      className={styles.clusterInfo}
+                      onClick={() => setExpanded(isOpen ? null : c.key)}
+                      aria-expanded={isOpen}
+                    >
+                      <FiChevronRight className={`${styles.chevron} ${isOpen ? styles.chevronOpen : ""}`} />
+                      <span className={styles.clusterText}>
+                        <span className={styles.clusterName}>{c.label}</span>
+                        <span className={styles.clusterMeta}>
+                          {plural(c.items.length, "entry", "entries")} · {formatCurrency(c.total)} ·{" "}
+                          {formatSpan(c.first, c.last)}
+                        </span>
+                      </span>
+                    </button>
+                    <select
+                      className={styles.targetSelect}
+                      value={target}
+                      onChange={(e) => setChoices((prev) => ({ ...prev, [c.key]: e.target.value }))}
+                      aria-label={`${mode === "tags" ? "Tag" : "Group"} for ${c.label}`}
+                    >
+                      {!options.includes(target) && <option value={target}>{target}</option>}
+                      {options.map((o) => (
+                        <option key={o} value={o}>
+                          {o}
+                          {o === c.suggested ? " (suggested)" : ""}
+                        </option>
+                      ))}
+                    </select>
+                    <button className={styles.skipBtn} onClick={() => skip(c)} disabled={busy}>
+                      Skip
+                    </button>
+                    <button
+                      className={styles.applyBtn}
+                      onClick={() => apply([{ cluster: c, target }], `${c.label} → ${target}`)}
+                      disabled={busy || hidden}
+                    >
+                      {c.items.length > 1 ? `Apply to ${c.items.length}` : "Apply"}
+                    </button>
+                  </div>
+                  {hidden && (
+                    <span className={styles.hiddenNote}>
+                      {target} is hidden in Settings, so these wouldn't show up anywhere. Pick another{" "}
+                      {mode === "tags" ? "tag" : "group"} or turn it back on in Settings.
+                    </span>
+                  )}
+                  {isOpen && (
+                    <div className={styles.entries}>
+                      {[...c.items]
+                        .sort((a, b) => b.date.localeCompare(a.date))
+                        .map((e) => (
+                          <div key={e.id} className={styles.entry}>
+                            <span className={styles.entryDate}>{format(parseLocalDate(e.date), "MMM d, yyyy")}</span>
+                            <span className={styles.entryDesc}>{e.description}</span>
+                            <span className={styles.entryAmount}>{formatCurrency(e.amount)}</span>
+                          </div>
+                        ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        <div className={styles.footer}>
+          <div className={styles.footerLeft}>
+            {lastAction && (
+              <button className={styles.undoBtn} onClick={undo} disabled={busy}>
+                <FiCornerUpLeft /> Undo “{lastAction.label}”
+              </button>
+            )}
+          </div>
+          <div className={styles.footerRight}>
+            <Button variant="ghost" onClick={closeAllOverlays}>
+              Done
+            </Button>
+            {applicable.length > 1 && (
+              <Button
+                colorPalette="blue"
+                disabled={busy}
+                onClick={() =>
+                  apply(
+                    applicable.map((c) => ({ cluster: c, target: choiceFor(c) })),
+                    `${plural(applicable.reduce((s, c) => s + c.items.length, 0), "entry", "entries")}`,
+                  )
+                }
+              >
+                Apply all {applicable.reduce((s, c) => s + c.items.length, 0).toLocaleString()} suggestions
+              </Button>
+            )}
+          </div>
+        </div>
       </div>
     </GenericModal>
   );

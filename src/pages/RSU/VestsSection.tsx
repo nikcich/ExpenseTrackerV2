@@ -1,14 +1,21 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
 import type { Grant, RsuVest } from "@/types/types";
-import { formatShortDate, preventDoubleClick } from "@/utils/utils";
-import { EntityTable } from "./EntityTable";
-import styles from "./RSU.module.scss";
+import { formatShortDate } from "@/utils/utils";
+import {
+  NumberInput,
+  RecordActions,
+  RecordField,
+  RecordFields,
+  RecordList,
+  RecordRow,
+  RecordSection,
+  recordInputClass,
+  useRecordEditor,
+} from "@/components/RecordList/RecordList";
 
-const emptyVest = (): Partial<RsuVest> => ({
-  grantId: "",
-  vestDate: "",
-  shares: 0,
-});
+const emptyVest = (): Partial<RsuVest> => ({ grantId: "", vestDate: "", shares: 0 });
+
+const plural = (n: number, one: string, many: string) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
 export function VestsSection({
   vests,
@@ -25,120 +32,90 @@ export function VestsSection({
   onUpdate: (id: string, vest: RsuVest) => void;
   onRemove: (id: string) => void;
 }) {
-  const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState<Partial<RsuVest>>(emptyVest());
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const editor = useRecordEditor<RsuVest>(emptyVest);
+  const { form, patch } = editor;
+  const valid = !!form.grantId && !!form.vestDate && !!form.shares;
 
   const sortedVests = useMemo(
     () => [...vests].sort((a, b) => new Date(b.vestDate).getTime() - new Date(a.vestDate).getTime()),
-    [vests]
+    [vests],
   );
 
-  const cancel = () => {
-    setForm(emptyVest());
-    setShowForm(false);
-    setEditingId(null);
+  const startNew = () => {
+    editor.startNew();
+    if (grants.length === 1) patch({ grantId: grants[0].id });
   };
 
-  const save = useCallback(
-    preventDoubleClick(() => {
-      if (!form.grantId || !form.vestDate || !form.shares) return;
-      const vest: RsuVest = {
-        id: editingId ?? "",
-        grantId: form.grantId,
-        vestDate: form.vestDate,
-        shares: Number(form.shares),
-      };
-      if (editingId) onUpdate(editingId, vest);
-      else onAdd(vest);
-      cancel();
-    }),
-    [form, editingId, onAdd, onUpdate]
+  const save = useCallback(() => {
+    if (!valid) return;
+    const vest: RsuVest = {
+      id: editor.isNew ? "" : (editor.editingId ?? ""),
+      grantId: form.grantId!,
+      vestDate: form.vestDate!,
+      shares: Number(form.shares),
+    };
+    if (editor.isNew) onAdd(vest);
+    else onUpdate(vest.id, vest);
+    editor.close();
+  }, [valid, form, editor, onAdd, onUpdate]);
+
+  const fields = (
+    <RecordFields>
+      <RecordField label="Grant">
+        <select className={recordInputClass} value={form.grantId ?? ""} onChange={(e) => patch({ grantId: e.target.value })}>
+          <option value="">Choose a grant…</option>
+          {grants.map((g) => (
+            <option key={g.id} value={g.id}>
+              {g.name}
+            </option>
+          ))}
+        </select>
+      </RecordField>
+      <RecordField label="Vest date">
+        <input className={recordInputClass} type="date" value={form.vestDate ?? ""} onChange={(e) => patch({ vestDate: e.target.value })} />
+      </RecordField>
+      <RecordField label="Shares">
+        <NumberInput value={form.shares} onChange={(n) => patch({ shares: n })} />
+      </RecordField>
+    </RecordFields>
   );
 
   return (
-    <div className={styles.section}>
-      <div className={styles.sectionHeader}>
-        <span className={styles.sectionTitle}>RSU Vests</span>
-        <button
-          className={styles.addBtn}
-          onClick={() => {
-            cancel();
-            setShowForm(!showForm);
-          }}
-        >
-          {showForm ? "Cancel" : "+ Add Vest"}
-        </button>
-      </div>
-
-      <p className={styles.sectionNote}>
-        Vesting means these shares became yours per the grant schedule — no money involved yet.
-        Record the actual delivery and cost basis in Settlements below.
-      </p>
-
-      {showForm && (
-        <div className={styles.inlineForm}>
-          <div className={styles.field}>
-            <span className={styles.fieldLabel}>Grant</span>
-            <select
-              className={styles.fieldInput}
-              value={form.grantId ?? ""}
-              onChange={(e) => setForm({ ...form, grantId: e.target.value })}
-            >
-              <option value="">Select grant...</option>
-              {grants.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className={styles.field}>
-            <span className={styles.fieldLabel}>Vest Date</span>
-            <input
-              className={styles.fieldInput}
-              type="date"
-              value={form.vestDate ?? ""}
-              onChange={(e) => setForm({ ...form, vestDate: e.target.value })}
+    <RecordSection
+      title="Vests"
+      description="When shares became yours under a grant's schedule. No money changes hands yet — record the delivery under Settlements."
+      addLabel="Add vest"
+      onAdd={grants.length > 0 ? startNew : undefined}
+    >
+      <RecordList empty={grants.length === 0 ? "Add a grant first." : "No vests recorded yet."}>
+        {editor.isNew && (
+          <RecordRow title="New vest" expanded onToggle={editor.close}>
+            {fields}
+            <RecordActions onCancel={editor.close} onSave={save} saveLabel="Add vest" saveDisabled={!valid} />
+          </RecordRow>
+        )}
+        {sortedVests.map((v) => (
+          <RecordRow
+            key={v.id}
+            title={formatShortDate(v.vestDate)}
+            summary={grantMap.get(v.grantId)?.name ?? "Unknown grant"}
+            trailing={plural(v.shares, "share", "shares")}
+            expanded={editor.editingId === v.id}
+            onToggle={() => editor.toggle(v)}
+          >
+            {fields}
+            <RecordActions
+              onDelete={() => {
+                onRemove(v.id);
+                editor.close();
+              }}
+              onCancel={editor.close}
+              onSave={save}
+              saveDisabled={!valid}
             />
-          </div>
-          <div className={styles.field}>
-            <span className={styles.fieldLabel}>Shares</span>
-            <input
-              className={styles.fieldInput}
-              type="number"
-              step="any"
-              value={form.shares ?? ""}
-              onChange={(e) => setForm({ ...form, shares: Number(e.target.value) })}
-            />
-          </div>
-          <div className={styles.formActions}>
-            <button className={styles.saveBtn} onClick={save}>
-              Save
-            </button>
-            <button className={styles.cancelBtn} onClick={cancel}>
-              Cancel
-            </button>
-          </div>
-        </div>
-      )}
-
-      {sortedVests.length > 0 && (
-        <EntityTable
-          columns={[
-            { header: "Grant", render: (v) => grantMap.get(v.grantId)?.name ?? "—" },
-            { header: "Date", render: (v) => formatShortDate(v.vestDate) },
-            { header: "Shares", align: "right", render: (v) => v.shares.toLocaleString() },
-          ]}
-          rows={sortedVests}
-          onEdit={(v) => {
-            setForm({ ...v });
-            setEditingId(v.id);
-            setShowForm(true);
-          }}
-          onDelete={(v) => onRemove(v.id)}
-        />
-      )}
-    </div>
+          </RecordRow>
+        ))}
+      </RecordList>
+    </RecordSection>
   );
 }

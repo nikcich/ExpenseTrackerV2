@@ -1,446 +1,360 @@
-import { useMemo, useRef, useState } from "react";
-import {
-  useRsuSettlements,
-  useBalanceSnapshots,
-  useStocks,
-  useGrants,
-} from "@/store/store";
+import { useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { format } from "date-fns";
+import { useRsuSettlements, useBalanceSnapshots, useStocks, useGrants } from "@/store/store";
 import type { BalanceSnapshot } from "@/types/types";
-import { formatCurrency, formatDate, SHORTCUT_COOLDOWN } from "@/utils/utils";
+import { Pages } from "@/types/routes";
+import { formatCurrency, formatDate } from "@/utils/utils";
 import { computeRsuPortfolioValue } from "@/utils/rsu-forecast";
 import { Sparkline } from "@/components/Sparkline/Sparkline";
+import { GenericPage } from "@/components/GenericPage/GenericPage";
 import {
-  latestByAccount,
+  NumberInput,
+  RecordActions,
+  RecordField,
+  RecordFields,
+  RecordList,
+  RecordRow,
+  RecordSection,
+  recordInputClass,
+} from "@/components/RecordList/RecordList";
+import {
   groupByAccountSorted,
   computeAccountDelta,
-  computeBalanceTimeSeries,
   computeNetWorthTimeSeries,
+  type AccountHistory,
 } from "./accountsPageUtils";
 import styles from "./Accounts.module.scss";
 
-const emptySnapshot = (): Partial<BalanceSnapshot> => ({
-  accountName: "",
-  date: "",
-  balance: 0,
-  notes: "",
-  type: "asset",
-});
+type AccountType = "asset" | "debt";
+
+type EntryForm = { id: string | null; balance: number; date: string; notes: string };
+
+type NewAccountForm = { name: string; type: AccountType; balance: number; date: string; notes: string };
+
+const CONFIRM_MS = 3000;
+const today = () => format(new Date(), "yyyy-MM-dd");
+const emptyEntry = (): EntryForm => ({ id: null, balance: 0, date: today(), notes: "" });
+const emptyAccount = (): NewAccountForm => ({ name: "", type: "asset", balance: 0, date: today(), notes: "" });
+
+const accountType = (history: AccountHistory): AccountType => (history.snapshots[0]?.type === "debt" ? "debt" : "asset");
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+const HistoryItem = ({
+  snapshot,
+  isDebt,
+  editing,
+  onEdit,
+  onDelete,
+}: {
+  snapshot: BalanceSnapshot;
+  isDebt: boolean;
+  editing: boolean;
+  onEdit: () => void;
+  onDelete: () => void;
+}) => {
+  const [confirming, setConfirming] = useState(false);
+
+  useEffect(() => {
+    if (!confirming) return;
+    const t = setTimeout(() => setConfirming(false), CONFIRM_MS);
+    return () => clearTimeout(t);
+  }, [confirming]);
+
+  return (
+    <div className={`${styles.historyItem} ${editing ? styles.historyItemEditing : ""}`}>
+      <span className={styles.historyDate}>{formatDate(snapshot.date)}</span>
+      <span className={styles.historyNotes}>{snapshot.notes}</span>
+      <span className={`${styles.historyBalance} ${isDebt ? styles.debtColor : ""}`}>
+        {formatCurrency(Math.abs(snapshot.balance))}
+      </span>
+      <button className={styles.linkBtn} onClick={onEdit}>
+        Edit
+      </button>
+      <button
+        className={confirming ? styles.linkDangerConfirm : styles.linkDanger}
+        onClick={() => (confirming ? onDelete() : setConfirming(true))}
+      >
+        {confirming ? "Confirm?" : "Delete"}
+      </button>
+    </div>
+  );
+};
 
 export function Accounts() {
+  const navigate = useNavigate();
   const { settlements } = useRsuSettlements();
-  const { snapshots, addSnapshot, updateSnapshot, removeSnapshot } =
-    useBalanceSnapshots();
+  const { snapshots, addSnapshot, updateSnapshot, removeSnapshot, removeSnapshots } = useBalanceSnapshots();
   const { stocks } = useStocks();
   const { grants } = useGrants();
 
-  const [showSnapshotForm, setShowSnapshotForm] = useState(false);
-  const [snapshotForm, setSnapshotForm] =
-    useState<Partial<BalanceSnapshot>>(emptySnapshot());
-  const [editingSnapshot, setEditingSnapshot] = useState<string | null>(null);
-  const saveSnapshotGuard = useRef(false);
-
-  const sortedSnapshots = useMemo(
-    () =>
-      [...snapshots].sort(
-        (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
-      ),
-    [snapshots]
-  );
-
-  const assets = useMemo(
-    () => snapshots.filter((s) => (s.type ?? "asset") !== "debt"),
-    [snapshots]
-  );
-  const debts = useMemo(() => snapshots.filter((s) => s.type === "debt"), [snapshots]);
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const [entry, setEntry] = useState<EntryForm>(emptyEntry);
+  const [newAccount, setNewAccount] = useState<NewAccountForm | null>(null);
 
   const stockMap = useMemo(() => new Map(stocks.map((s) => [s.id, s])), [stocks]);
   const grantMap = useMemo(() => new Map(grants.map((g) => [g.id, g])), [grants]);
-
-  const totalRsuValue = useMemo(
+  const rsuValue = useMemo(
     () => computeRsuPortfolioValue(settlements, grantMap, stockMap),
-    [settlements, grantMap, stockMap]
+    [settlements, grantMap, stockMap],
   );
 
-  const latestAssets = useMemo(() => latestByAccount(assets), [assets]);
-  const latestDebts = useMemo(() => latestByAccount(debts), [debts]);
+  const accounts = useMemo(() => {
+    const all = groupByAccountSorted(snapshots);
+    const balance = (a: AccountHistory) => Math.abs(a.snapshots[0]?.balance ?? 0);
+    return [
+      ...all.filter((a) => accountType(a) === "asset").sort((a, b) => balance(b) - balance(a)),
+      ...all.filter((a) => accountType(a) === "debt").sort((a, b) => balance(b) - balance(a)),
+    ];
+  }, [snapshots]);
 
-  const totalAssets = useMemo(
-    () => [...latestAssets.values()].reduce((s, a) => s + a.balance, 0) + totalRsuValue,
-    [latestAssets, totalRsuValue]
-  );
-  const totalDebts = useMemo(
-    () => [...latestDebts.values()].reduce((s, d) => s + Math.abs(d.balance), 0),
-    [latestDebts]
-  );
-
-  const assetHistories = useMemo(() => groupByAccountSorted(assets), [assets]);
-  const activeDebts = useMemo(
-    () => groupByAccountSorted(debts).filter(({ snapshots }) => snapshots[0]?.balance !== 0),
-    [debts]
-  );
-
-  const netWorthSeries = useMemo(
-    () => computeNetWorthTimeSeries(snapshots, debts),
-    [snapshots, debts]
-  );
-  const portfolioSeries = useMemo(() => computeBalanceTimeSeries(assets, false), [assets]);
-
-  const handleSaveSnapshot = () => {
-    if (saveSnapshotGuard.current) return;
-    if (
-      !snapshotForm.accountName ||
-      !snapshotForm.date ||
-      snapshotForm.balance === undefined ||
-      snapshotForm.balance === null
-    )
-      return;
-    saveSnapshotGuard.current = true;
-    const snapshot: BalanceSnapshot = {
-      id: editingSnapshot ?? "",
-      accountName: snapshotForm.accountName,
-      date: snapshotForm.date,
-      balance: Number(snapshotForm.balance),
-      notes: snapshotForm.notes ?? "",
-      type: snapshotForm.type ?? "asset",
-    };
-    if (editingSnapshot) {
-      updateSnapshot(editingSnapshot, snapshot);
-    } else {
-      addSnapshot(snapshot);
+  const totals = useMemo(() => {
+    let assets = rsuValue;
+    let debts = 0;
+    for (const a of accounts) {
+      const latest = a.snapshots[0]?.balance ?? 0;
+      if (accountType(a) === "debt") debts += Math.abs(latest);
+      else assets += latest;
     }
-    setSnapshotForm(emptySnapshot());
-    setShowSnapshotForm(false);
-    setEditingSnapshot(null);
-    setTimeout(() => {
-      saveSnapshotGuard.current = false;
-    }, SHORTCUT_COOLDOWN);
+    return { assets, debts, net: assets - debts };
+  }, [accounts, rsuValue]);
+
+  const debts = useMemo(() => snapshots.filter((s) => s.type === "debt"), [snapshots]);
+  const netWorthSeries = useMemo(() => computeNetWorthTimeSeries(snapshots, debts), [snapshots, debts]);
+
+  const debtCount = accounts.filter((a) => accountType(a) === "debt").length;
+  const assetCount = accounts.length - debtCount;
+
+  const toggleAccount = (name: string) => {
+    setNewAccount(null);
+    setEntry(emptyEntry());
+    setExpanded((cur) => (cur === name ? null : name));
   };
 
-  const handleEditSnapshot = (snapshot: BalanceSnapshot) => {
-    setSnapshotForm({ ...snapshot });
-    setEditingSnapshot(snapshot.id);
-    setShowSnapshotForm(true);
+  const saveEntry = (history: AccountHistory) => {
+    const type = accountType(history);
+    const snapshot: BalanceSnapshot = {
+      id: entry.id ?? "",
+      accountName: history.name,
+      date: entry.date,
+      balance: entry.balance,
+      notes: entry.notes,
+      type,
+    };
+    if (entry.id) updateSnapshot(entry.id, snapshot);
+    else addSnapshot(snapshot);
+    setEntry(emptyEntry());
   };
 
-  const handleCancelSnapshot = () => {
-    setSnapshotForm(emptySnapshot());
-    setShowSnapshotForm(false);
-    setEditingSnapshot(null);
+  const saveNewAccount = () => {
+    if (!newAccount || !newAccount.name.trim() || !newAccount.date) return;
+    addSnapshot({
+      id: "",
+      accountName: newAccount.name.trim(),
+      date: newAccount.date,
+      balance: newAccount.balance,
+      notes: newAccount.notes,
+      type: newAccount.type,
+    });
+    setNewAccount(null);
   };
+
+  const existingNames = new Set(accounts.map((a) => a.name.toLowerCase()));
+  const newNameTaken = !!newAccount && existingNames.has(newAccount.name.trim().toLowerCase());
 
   return (
-    <div className={styles.page}>
-      <div className={styles.netWorthRow}>
-        <div className={styles.netWorthCard}>
-          <span className={styles.summaryCardTitle}>Net Worth</span>
-          <span
-            className={`${styles.netWorthValue} ${totalAssets - totalDebts >= 0 ? styles.money : styles.debtColor}`}
-          >
-            {formatCurrency(totalAssets - totalDebts)}
-          </span>
-          <span className={styles.netWorthBreakdown}>
-            {totalRsuValue > 0 && (
-              <>
-                <span className={styles.money}>
-                  {formatCurrency(totalRsuValue)}
-                </span>
-                {" RSU"}
-              </>
-            )}
-            {totalRsuValue > 0 && totalAssets - totalRsuValue > 0 && (
-              <span className={styles.money}>{" + "}</span>
-            )}
-            {totalAssets - totalRsuValue > 0 && (
-              <>
-                <span className={styles.money}>
-                  {formatCurrency(totalAssets - totalRsuValue)}
-                </span>
-                {" accounts"}
-              </>
-            )}
-            {(totalRsuValue > 0 || totalAssets - totalRsuValue > 0) &&
-              totalDebts > 0 && (
-                <span className={styles.debtColor}>{" – "}</span>
-              )}
-            {totalDebts > 0 && (
-              <>
-                <span className={styles.debtColor}>
-                  {formatCurrency(totalDebts)}
-                </span>
-                {" debts"}
-              </>
-            )}
-          </span>
-        </div>
-      </div>
+    <GenericPage title="Accounts" hasRange={false} needsData={false}>
+      <div className={styles.page}>
+        {(accounts.length > 0 || rsuValue > 0) && (
+          <div className={styles.summaryRow}>
+            <div className={styles.summaryCard}>
+              <span className={styles.summaryCardTitle}>Net worth</span>
+              <span className={`${styles.netWorthValue} ${totals.net < 0 ? styles.debtColor : ""}`}>
+                {formatCurrency(totals.net)}
+              </span>
+              <span className={styles.summaryCaption}>
+                {formatCurrency(totals.assets)} assets − {formatCurrency(totals.debts)} debts
+              </span>
+            </div>
+            <div className={styles.summaryCard}>
+              <span className={styles.summaryCardTitle}>Assets</span>
+              <span className={styles.summaryValue}>{formatCurrency(totals.assets)}</span>
+              <span className={styles.summaryCaption}>
+                {plural(assetCount, "account", "accounts")}
+                {rsuValue > 0 ? ` · includes ${formatCurrency(rsuValue)} in RSUs` : ""}
+              </span>
+            </div>
+            <div className={styles.summaryCard}>
+              <span className={styles.summaryCardTitle}>Debts</span>
+              <span className={`${styles.summaryValue} ${totals.debts > 0 ? styles.debtColor : ""}`}>
+                {formatCurrency(totals.debts)}
+              </span>
+              <span className={styles.summaryCaption}>{plural(debtCount, "account", "accounts")}</span>
+            </div>
+          </div>
+        )}
 
-      <div className={styles.summaryRow}>
-        <div className={styles.summaryCard}>
-          <span className={styles.summaryCardTitle}>Assets</span>
-          {assets.length === 0 ? (
-            <span className={styles.summaryEmpty}>No data</span>
-          ) : (
-            <div className={styles.summaryBalances}>
-              {assetHistories.map(({ name, snapshots: accountSnapshots }) => {
-                const latest = accountSnapshots[0];
-                const prev = accountSnapshots[1];
-                const delta = computeAccountDelta(latest, prev);
-                return (
-                  <div key={name} className={styles.summaryStat}>
-                    <span className={styles.summaryStatLabel}>{name}</span>
-                    <span
-                      className={`${styles.summaryStatValue} ${styles.money}`}
+        <RecordSection
+          title="Accounts"
+          description="Your savings, investments, loans and cards. Update a balance whenever you check it — the history builds your net worth over time."
+          addLabel="Add account"
+          onAdd={() => {
+            setExpanded(null);
+            setNewAccount(emptyAccount());
+          }}
+        >
+          <RecordList empty="Add an account to start tracking your net worth.">
+            {newAccount && (
+              <RecordRow title="New account" expanded onToggle={() => setNewAccount(null)}>
+                <RecordFields>
+                  <RecordField
+                    label="Name"
+                    wide
+                    error={newNameTaken}
+                    hint={newNameTaken ? "That account already exists — open it to update its balance." : undefined}
+                  >
+                    <input
+                      className={recordInputClass}
+                      autoFocus
+                      value={newAccount.name}
+                      placeholder="e.g. 401(k) – Fidelity"
+                      onChange={(e) => setNewAccount({ ...newAccount, name: e.target.value })}
+                    />
+                  </RecordField>
+                  <RecordField label="Type">
+                    <select
+                      className={recordInputClass}
+                      value={newAccount.type}
+                      onChange={(e) => setNewAccount({ ...newAccount, type: e.target.value as AccountType })}
                     >
-                      {formatCurrency(latest.balance)}
+                      <option value="asset">Asset (savings, investments)</option>
+                      <option value="debt">Debt (loan, credit card)</option>
+                    </select>
+                  </RecordField>
+                  <RecordField label={newAccount.type === "debt" ? "Amount owed" : "Balance"}>
+                    <NumberInput value={newAccount.balance} onChange={(n) => setNewAccount({ ...newAccount, balance: n })} />
+                  </RecordField>
+                  <RecordField label="As of">
+                    <input
+                      className={recordInputClass}
+                      type="date"
+                      value={newAccount.date}
+                      onChange={(e) => setNewAccount({ ...newAccount, date: e.target.value })}
+                    />
+                  </RecordField>
+                  <RecordField label="Notes (optional)">
+                    <input
+                      className={recordInputClass}
+                      value={newAccount.notes}
+                      onChange={(e) => setNewAccount({ ...newAccount, notes: e.target.value })}
+                    />
+                  </RecordField>
+                </RecordFields>
+                <RecordActions
+                  onCancel={() => setNewAccount(null)}
+                  onSave={saveNewAccount}
+                  saveLabel="Add account"
+                  saveDisabled={!newAccount.name.trim() || !newAccount.date || newNameTaken}
+                />
+              </RecordRow>
+            )}
+            {accounts.map((history) => {
+              const latest = history.snapshots[0];
+              const isDebt = accountType(history) === "debt";
+              const delta = computeAccountDelta(latest, history.snapshots[1]);
+              const isOpen = expanded === history.name;
+              const deltaText = delta
+                ? `${delta.isUp ? "↑" : "↓"} ${Math.round(Math.abs(delta.pct))}% since previous`
+                : null;
+              return (
+                <RecordRow
+                  key={history.name}
+                  title={history.name}
+                  summary={[isDebt ? "Debt" : "Asset", `updated ${formatDate(latest.date)}`, deltaText].filter(Boolean).join(" · ")}
+                  trailing={
+                    <span className={isDebt ? styles.debtColor : undefined}>{formatCurrency(Math.abs(latest.balance))}</span>
+                  }
+                  expanded={isOpen}
+                  onToggle={() => toggleAccount(history.name)}
+                >
+                  <span className={styles.subheading}>
+                    {entry.id ? `Edit the ${formatDate(entry.date)} entry` : "Update balance"}
+                  </span>
+                  <RecordFields>
+                    <RecordField label={isDebt ? "Amount owed" : "Balance"}>
+                      <NumberInput autoFocus value={entry.balance} onChange={(n) => setEntry({ ...entry, balance: n })} />
+                    </RecordField>
+                    <RecordField label="As of">
+                      <input
+                        className={recordInputClass}
+                        type="date"
+                        value={entry.date}
+                        onChange={(e) => setEntry({ ...entry, date: e.target.value })}
+                      />
+                    </RecordField>
+                    <RecordField label="Notes (optional)">
+                      <input
+                        className={recordInputClass}
+                        value={entry.notes}
+                        onChange={(e) => setEntry({ ...entry, notes: e.target.value })}
+                      />
+                    </RecordField>
+                  </RecordFields>
+                  <RecordActions
+                    onDelete={() => {
+                      removeSnapshots(history.snapshots.map((s) => s.id));
+                      setExpanded(null);
+                    }}
+                    deleteLabel="Delete account"
+                    deleteConfirmLabel={`Delete all ${plural(history.snapshots.length, "entry", "entries")}?`}
+                    onCancel={entry.id ? () => setEntry(emptyEntry()) : () => toggleAccount(history.name)}
+                    onSave={() => saveEntry(history)}
+                    saveLabel={entry.id ? "Save entry" : "Update balance"}
+                    saveDisabled={!entry.date}
+                  />
+                  <div className={styles.history}>
+                    <span className={styles.subheading}>
+                      History · {plural(history.snapshots.length, "entry", "entries")}
                     </span>
-                    <span className={styles.balanceMeta}>
-                      {delta && (
-                        <span
-                          className={
-                            delta.isUp ? styles.deltaUp : styles.deltaDown
-                          }
-                        >
-                          <span className={styles.deltaArrow}>
-                            {delta.isUp ? "↑" : "↓"}
-                          </span>
-                          {Math.round(Math.abs(delta.pct))}%
-                        </span>
-                      )}
-                      <span className={styles.summaryBalanceDate}>
-                        {formatDate(latest.date)}
-                      </span>
-                    </span>
+                    {history.snapshots.map((s) => (
+                      <HistoryItem
+                        key={s.id}
+                        snapshot={s}
+                        isDebt={isDebt}
+                        editing={entry.id === s.id}
+                        onEdit={() => setEntry({ id: s.id, balance: s.balance, date: s.date, notes: s.notes ?? "" })}
+                        onDelete={() => {
+                          removeSnapshot(s.id);
+                          if (entry.id === s.id) setEntry(emptyEntry());
+                        }}
+                      />
+                    ))}
                   </div>
-                );
-              })}
+                </RecordRow>
+              );
+            })}
+            {rsuValue > 0 && (
+              <RecordRow
+                title="RSU holdings"
+                summary="From your RSU records"
+                trailing={formatCurrency(rsuValue)}
+                expanded={false}
+                onToggle={() => navigate(Pages.RSU)}
+              />
+            )}
+          </RecordList>
+        </RecordSection>
+
+        {snapshots.length >= 2 && (
+          <section className={styles.chartSection}>
+            <span className={styles.sectionTitle}>Net worth over time</span>
+            <div className={styles.chartCard}>
+              <Sparkline data={netWorthSeries} color="var(--fg-success)" showLabels="auto" />
             </div>
-          )}
-        </div>
-        {activeDebts.length > 0 && (
-          <div className={styles.summaryCard}>
-            <span className={styles.summaryCardTitle}>Debts</span>
-            <div className={styles.summaryBalances}>
-              {activeDebts.map(({ name, snapshots: accountSnapshots }) => {
-                const latest = accountSnapshots[0];
-                const prev = accountSnapshots[1];
-                const delta = computeAccountDelta(latest, prev);
-                return (
-                  <div key={name} className={styles.summaryStat}>
-                    <span className={styles.summaryStatLabel}>{name}</span>
-                    <span
-                      className={`${styles.summaryStatValue} ${styles.debtColor}`}
-                    >
-                      {formatCurrency(Math.abs(latest.balance))}
-                    </span>
-                    <span className={styles.balanceMeta}>
-                      {delta && (
-                        <span
-                          className={
-                            delta.isUp ? styles.deltaDown : styles.deltaUp
-                          }
-                        >
-                          <span className={styles.deltaArrow}>
-                            {delta.isUp ? "↑" : "↓"}
-                          </span>
-                          {Math.round(Math.abs(delta.pct))}%
-                        </span>
-                      )}
-                      <span className={styles.summaryBalanceDate}>
-                        {formatDate(latest.date)}
-                      </span>
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
+          </section>
         )}
       </div>
-
-      <div className={styles.sparklineRow}>
-        <div className={styles.sparklineCard}>
-          <span className={styles.sparklineTitle}>Net Worth</span>
-          {snapshots.length < 2 ? (
-            <span className={styles.summaryEmpty}>
-              Need at least 2 snapshots
-            </span>
-          ) : (
-            <Sparkline
-              data={netWorthSeries}
-              color="var(--fg-success)"
-              showLabels="auto"
-            />
-          )}
-        </div>
-        <div className={styles.sparklineCard}>
-          <span className={styles.sparklineTitle}>Total Portfolio Balance</span>
-          {snapshots.length < 2 ? (
-            <span className={styles.summaryEmpty}>
-              Need at least 2 snapshots
-            </span>
-          ) : (
-            <Sparkline
-              data={portfolioSeries}
-              color="var(--fg-info)"
-              showLabels="auto"
-            />
-          )}
-        </div>
-      </div>
-
-      <div className={styles.section}>
-        <div className={styles.sectionHeader}>
-          <span className={styles.sectionTitle}>Balance Snapshots</span>
-          <button
-            className={styles.addBtn}
-            onClick={() => {
-              handleCancelSnapshot();
-              setShowSnapshotForm(!showSnapshotForm);
-            }}
-          >
-            {showSnapshotForm ? "Cancel" : "+ Add Snapshot"}
-          </button>
-        </div>
-
-        {showSnapshotForm && (
-          <div className={styles.inlineForm}>
-            <div className={styles.field}>
-              <span className={styles.fieldLabel}>Account</span>
-              <input
-                className={styles.fieldInput}
-                type="text"
-                value={snapshotForm.accountName ?? ""}
-                onChange={(e) =>
-                  setSnapshotForm({
-                    ...snapshotForm,
-                    accountName: e.target.value,
-                  })
-                }
-                placeholder="e.g. 401k - Fidelity"
-              />
-            </div>
-            <div className={styles.field}>
-              <span className={styles.fieldLabel}>Date</span>
-              <input
-                className={styles.fieldInput}
-                type="date"
-                value={snapshotForm.date ?? ""}
-                onChange={(e) =>
-                  setSnapshotForm({ ...snapshotForm, date: e.target.value })
-                }
-              />
-            </div>
-            <div className={styles.field}>
-              <span className={styles.fieldLabel}>Balance</span>
-              <input
-                className={styles.fieldInput}
-                type="number"
-                step="any"
-                value={snapshotForm.balance ?? ""}
-                onChange={(e) =>
-                  setSnapshotForm({
-                    ...snapshotForm,
-                    balance: Number(e.target.value),
-                  })
-                }
-              />
-            </div>
-            <div className={styles.field}>
-              <span className={styles.fieldLabel}>Notes</span>
-              <input
-                className={styles.fieldInput}
-                type="text"
-                value={snapshotForm.notes ?? ""}
-                onChange={(e) =>
-                  setSnapshotForm({ ...snapshotForm, notes: e.target.value })
-                }
-                placeholder="optional"
-              />
-            </div>
-            <div className={styles.field}>
-              <span className={styles.fieldLabel}>Type</span>
-              <select
-                className={styles.fieldInput}
-                value={snapshotForm.type ?? "asset"}
-                onChange={(e) =>
-                  setSnapshotForm({
-                    ...snapshotForm,
-                    type: e.target.value as "asset" | "debt",
-                  })
-                }
-              >
-                <option value="asset">Asset</option>
-                <option value="debt">Debt</option>
-              </select>
-            </div>
-            <div className={styles.formActions}>
-              <button className={styles.saveBtn} onClick={handleSaveSnapshot}>
-                Save
-              </button>
-              <button
-                className={styles.cancelBtn}
-                onClick={handleCancelSnapshot}
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
-        )}
-
-        {sortedSnapshots.length > 0 && (
-          <div className={styles.tableCard}>
-            <table className={styles.table}>
-              <thead>
-                <tr>
-                  <th>Account</th>
-                  <th>Date</th>
-                  <th className={styles.num}>Balance</th>
-                  <th>Notes</th>
-                  <th>Type</th>
-                  <th className={styles.actionsCell}></th>
-                </tr>
-              </thead>
-              <tbody>
-                {sortedSnapshots.map((s) => (
-                  <tr key={s.id}>
-                    <td>{s.accountName}</td>
-                    <td>{formatDate(s.date)}</td>
-                    <td
-                      className={`${styles.num} ${s.balance >= 0 ? styles.money : styles.debtMoney}`}
-                    >
-                      {formatCurrency(s.balance)}
-                    </td>
-                    <td>{s.notes ?? ""}</td>
-                    <td>
-                      <span
-                        className={
-                          s.type === "debt" ? styles.typeDebt : styles.typeAsset
-                        }
-                      >
-                        {(s.type ?? "asset").toUpperCase()}
-                      </span>
-                    </td>
-                    <td className={styles.actionsCell}>
-                      <button
-                        className={styles.actionBtn}
-                        onClick={() => handleEditSnapshot(s)}
-                      >
-                        Edit
-                      </button>
-                      <button
-                        className={`${styles.actionBtn} ${styles.deleteBtn}`}
-                        onClick={() => removeSnapshot(s.id)}
-                      >
-                        Delete
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-    </div>
+    </GenericPage>
   );
 }

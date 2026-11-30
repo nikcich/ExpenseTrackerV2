@@ -12,6 +12,12 @@ import type {
   ImportAllDataResponse,
   OpenFileDialogOptions,
   SaveFileDialogOptions,
+  ShareBackup,
+  ShareDecision,
+  ShareEvent,
+  SharePeer,
+  ShareReceiveInfo,
+  ShareSendResult,
   Unsubscribe,
   UpdateCheckResult,
 } from "./ExpenseTrackerService";
@@ -61,6 +67,10 @@ export class TauriService implements ExpenseTrackerService {
 
   async removeBulkExpenses(hashes: string[]): Promise<Response<null>> {
     return await invoke<Response<null>>(API.RemoveBulkExpenses, { hashes });
+  }
+
+  async restoreExpenses(expenses: Expense[]): Promise<Response<number>> {
+    return await invoke<Response<number>>(API.RestoreExpenses, { expenses });
   }
 
   async openCsvFromPath(
@@ -171,5 +181,54 @@ export class TauriService implements ExpenseTrackerService {
     } catch {
       return;
     }
+  }
+
+  async startShareReceiving(): Promise<Response<ShareReceiveInfo>> {
+    return await invoke<Response<ShareReceiveInfo>>(API.ShareStartReceiving);
+  }
+
+  async stopShareReceiving(): Promise<Response<null>> {
+    return await invoke<Response<null>>(API.ShareStopReceiving);
+  }
+
+  async startShareDiscovery(): Promise<Response<null>> {
+    return await invoke<Response<null>>(API.ShareStartDiscovery);
+  }
+
+  async stopShareDiscovery(): Promise<Response<null>> {
+    return await invoke<Response<null>>(API.ShareStopDiscovery);
+  }
+
+  async sendShareData(peer: SharePeer, code: string): Promise<Response<ShareSendResult>> {
+    return await invoke<Response<ShareSendResult>>(API.ShareSendData, { peer, code });
+  }
+
+  async testShareConnection(peer: SharePeer, code: string): Promise<Response<ShareSendResult>> {
+    return await invoke<Response<ShareSendResult>>(API.ShareTestConnection, { peer, code });
+  }
+
+  async respondShareOffer(offerId: string, decision: ShareDecision): Promise<Response<null>> {
+    return await invoke<Response<null>>(API.ShareRespondOffer, { offerId, decision });
+  }
+
+  async restoreShareBackup(path: string): Promise<Response<null>> {
+    return await invoke<Response<null>>(API.ShareRestoreBackup, { path });
+  }
+
+  async listShareBackups(): Promise<Response<ShareBackup[]>> {
+    return await invoke<Response<ShareBackup[]>>(API.ShareListBackups);
+  }
+
+  onShareEvent(callback: (event: ShareEvent) => void): Unsubscribe {
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    listen<ShareEvent>("share-event", (event) => callback(event.payload)).then((fn) => {
+      if (disposed) fn();
+      else unlisten = fn;
+    });
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
   }
 }

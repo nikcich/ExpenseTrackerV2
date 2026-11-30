@@ -48,7 +48,7 @@ export const NAV_SECTIONS: NavSection[] = [
   },
   {
     title: "Charts",
-    items: [{ page: Pages.Charts, label: "Dashboard", icon: TbLayoutDashboard }],
+    items: [{ page: Pages.Charts, label: "Charts", icon: TbLayoutDashboard }],
   },
   {
     title: "Utilities",

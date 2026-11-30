@@ -6,6 +6,7 @@ import {
   useFilteredExpenses,
   useFilteredIncome,
   useFilteredSavings,
+  useGetExpenseById,
 } from "@/hooks/expenses";
 import { useExpensesStore } from "@/store/store";
 import { getExpenseKind } from "@/utils/expense-utils";
@@ -13,84 +14,105 @@ import { expenseMatchesSearch } from "@/utils/search";
 import { useExpenseTrackerService } from "@/services/ServiceProvider";
 import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import {
-  Button,
-  CloseButton,
-  Dialog,
-  Input,
-  Menu,
-  Portal,
-  Text,
-} from "@chakra-ui/react";
+import { Button, CloseButton, Dialog, Input, Menu, Portal, Text } from "@chakra-ui/react";
 import { LuFilter } from "react-icons/lu";
 import { BsThreeDotsVertical } from "react-icons/bs";
+import { FiBarChart2, FiChevronLeft, FiEdit2, FiFolder, FiPlus, FiTag, FiTrash2, FiX, FiZap } from "react-icons/fi";
 import { enableOverlay, Overlay } from "@/store/OverlayStore";
 import { useSelection, setSelection } from "@/store/SelectionStore";
 import { useFilterRules } from "@/store/FilterStore";
-import { useNavFilter, clearNavFilter } from "@/store/NavFilterStore";
+import { useNavFilter, clearNavFilter, takeNavReturn } from "@/store/NavFilterStore";
+import { NAV_SECTIONS } from "@/types/nav";
+import { getChartWidgetDef } from "@/pages/Charts/widgets";
+import type { ChartWidgetType } from "@/store/ChartsStore";
 import { matchesRules } from "@/utils/custom-filter";
 import { debounce } from "lodash";
 import { Pages } from "@/types/routes";
+import type { Expense } from "@/types/types";
+import { toaster } from "@/components/ui/toaster";
 
-const ResetExpensesDialog = ({
+const pageLabel = (path: string): string => {
+  if (path.startsWith(`${Pages.Groups}/`)) return decodeURIComponent(path.slice(Pages.Groups.length + 1));
+  if (path.startsWith(`${Pages.Charts}/`)) {
+    return getChartWidgetDef(path.slice(Pages.Charts.length + 1) as ChartWidgetType)?.label ?? "Charts";
+  }
+  if (path === Pages.SelectionInsights) return "Insights";
+  return NAV_SECTIONS.flatMap((s) => s.items).find((i) => i.page === path)?.label ?? "Back";
+};
+
+const plural = (n: number, one: string, many: string) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
+
+const useUndoableDelete = () => {
+  const service = useExpenseTrackerService();
+
+  return useCallback(
+    (deleted: Expense[], title: string) => {
+      toaster.create({
+        title,
+        type: "success",
+        duration: 10000,
+        action: {
+          label: "Undo",
+          onClick: async () => {
+            const res = await service.restoreExpenses(deleted);
+            toaster.create(
+              res.status >= 400
+                ? { title: "Couldn't undo", description: res.header, type: "error" }
+                : { title: `Restored ${plural(deleted.length, "transaction", "transactions")}`, type: "success" },
+            );
+          },
+        },
+      });
+    },
+    [service],
+  );
+};
+
+const DeleteAllDialog = ({
   open,
   onOpenChange,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) => {
-  const { setValue: setExpenses } = useExpensesStore();
-  const clearExpenses = async () => {
-    setExpenses({});
+  const { value: allExpenses, setValue: setExpenses } = useExpensesStore();
+  const offerUndo = useUndoableDelete();
+  const count = allExpenses?.length ?? 0;
+
+  const deleteAll = async () => {
+    const deleted = [...(allExpenses ?? [])];
+    onOpenChange(false);
+    await setExpenses({});
+    offerUndo(deleted, `Deleted ${plural(deleted.length, "transaction", "transactions")}`);
   };
 
   return (
-    <Dialog.Root
-      role="alertdialog"
-      open={open}
-      onOpenChange={(e) => onOpenChange(e.open)}
-    >
+    <Dialog.Root role="alertdialog" open={open} onOpenChange={(e) => onOpenChange(e.open)}>
       <Portal>
         <Dialog.Backdrop />
         <Dialog.Positioner>
           <Dialog.Content>
             <Dialog.Header>
-              <Dialog.Title>Are you sure?</Dialog.Title>
+              <Dialog.Title>Delete all {plural(count, "transaction", "transactions")}?</Dialog.Title>
             </Dialog.Header>
             <Dialog.Body>
-              <p>
-                This action cannot be undone. This will permanently delete all
-                entries
-              </p>
+              <Text color="fg.muted">
+                This removes every transaction, including income and savings. You can undo it right afterwards.
+                Accounts, RSU, budgets and settings aren't affected.
+              </Text>
             </Dialog.Body>
             <Dialog.Footer>
               <Dialog.ActionTrigger asChild>
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    onOpenChange(false);
-                  }}
-                >
+                <Button variant="outline" onClick={() => onOpenChange(false)}>
                   Cancel
                 </Button>
               </Dialog.ActionTrigger>
-              <Button
-                colorPalette="red"
-                onClick={() => {
-                  onOpenChange(false);
-                  clearExpenses();
-                }}
-              >
-                Delete
+              <Button colorPalette="red" onClick={deleteAll}>
+                Delete all
               </Button>
             </Dialog.Footer>
             <Dialog.CloseTrigger asChild>
-              <CloseButton
-                size="sm"
-                onClick={() => {
-                  onOpenChange(false);
-                }}
-              />
+              <CloseButton size="sm" onClick={() => onOpenChange(false)} />
             </Dialog.CloseTrigger>
           </Dialog.Content>
         </Dialog.Positioner>
@@ -99,103 +121,74 @@ const ResetExpensesDialog = ({
   );
 };
 
-const DeleteSelectionDialog = ({
-  open,
-  onOpenChange,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-}) => {
-  const selection = useSelection();
-  const service = useExpenseTrackerService();
-
-  const handleDeleteSelection = useCallback(async () => {
-    await service.removeBulkExpenses(selection);
-    setSelection([]);
-  }, [selection, service]);
-
+const SelectionBar = ({ count, onDelete }: { count: number; onDelete: () => void }) => {
+  const navigate = useNavigate();
   return (
-    <Dialog.Root
-      role="alertdialog"
-      open={open}
-      onOpenChange={(e) => onOpenChange(e.open)}
-    >
-      <Portal>
-        <Dialog.Backdrop />
-        <Dialog.Positioner>
-          <Dialog.Content>
-            <Dialog.Header>
-              <Dialog.Title>Delete {selection.length} expense(s)?</Dialog.Title>
-            </Dialog.Header>
-            <Dialog.Body>
-              <Text>This action cannot be undone.</Text>
-            </Dialog.Body>
-            <Dialog.Footer>
-              <Dialog.ActionTrigger asChild>
-                <Button
-                  variant="outline"
-                  onClick={() => onOpenChange(false)}
-                >
-                  Cancel
-                </Button>
-              </Dialog.ActionTrigger>
-              <Button
-                colorPalette="red"
-                onClick={() => {
-                  handleDeleteSelection();
-                  onOpenChange(false);
-                }}
-              >
-                Delete
-              </Button>
-            </Dialog.Footer>
-            <Dialog.CloseTrigger asChild>
-              <CloseButton
-                size="sm"
-                onClick={() => onOpenChange(false)}
-              />
-            </Dialog.CloseTrigger>
-          </Dialog.Content>
-        </Dialog.Positioner>
-      </Portal>
-    </Dialog.Root>
+    <div className={styles.selectionBar} role="toolbar" aria-label="Selected transactions">
+      <span className={styles.selectionCount}>{plural(count, "selected", "selected")}</span>
+      <div className={styles.selectionActions}>
+        <button className={styles.selectionBtn} onClick={() => enableOverlay(Overlay.TagModal)}>
+          <FiTag /> Tag
+        </button>
+        <button className={styles.selectionBtn} onClick={() => enableOverlay(Overlay.GroupModal)}>
+          <FiFolder /> Group
+        </button>
+        <button className={styles.selectionBtn} onClick={() => enableOverlay(Overlay.EditModal)}>
+          <FiEdit2 /> Edit
+        </button>
+        <button className={styles.selectionBtn} onClick={() => navigate(Pages.SelectionInsights)}>
+          <FiBarChart2 /> Insights
+        </button>
+        <button className={`${styles.selectionBtn} ${styles.selectionDelete}`} onClick={onDelete}>
+          <FiTrash2 /> Delete
+        </button>
+      </div>
+      <button className={styles.selectionClear} onClick={() => setSelection([])} aria-label="Clear selection">
+        <FiX />
+      </button>
+    </div>
   );
 };
 
 export function TableView() {
+  const service = useExpenseTrackerService();
   const expenses = useFilteredExpenses();
   const income = useFilteredIncome();
   const savings = useFilteredSavings();
+  const getExpenseById = useGetExpenseById();
+  const offerUndo = useUndoableDelete();
 
   const [includeIncome, setIncludeIncome] = useState(true);
   const [includeExpenses, setIncludeExpenses] = useState(true);
   const [includeSavings, setIncludeSavings] = useState(true);
   const [includeUntagged, setIncludeUntagged] = useState(true);
   const [deleteAllOpen, setDeleteAllOpen] = useState(false);
-  const [deleteSelectionOpen, setDeleteSelectionOpen] = useState(false);
   const [searchString, setSearchString] = useState("");
   const selection = useSelection();
   const customRules = useFilterRules();
   const navFilter = useNavFilter();
+  const navigate = useNavigate();
+  const [returnTo, setReturnTo] = useState<string | null>(null);
 
-  const normalizedSearch = useMemo(
-    () => searchString.trim().toLowerCase(),
-    [searchString]
-  );
+  useEffect(() => {
+    const path = takeNavReturn();
+    if (path && path !== Pages.TableView) setReturnTo(path);
+  }, []);
 
+  const goBack = useCallback(() => {
+    if (!returnTo) return;
+    clearNavFilter();
+    navigate(returnTo);
+  }, [returnTo, navigate]);
+
+  const normalizedSearch = useMemo(() => searchString.trim().toLowerCase(), [searchString]);
   const deferredSearch = useDeferredValue(normalizedSearch);
 
-  const debouncedSetSearch = useMemo(
-    () => debounce((value: string) => setSearchString(value), 300),
-    []
-  );
+  const debouncedSetSearch = useMemo(() => debounce((value: string) => setSearchString(value), 300), []);
 
   useEffect(() => () => debouncedSetSearch.cancel(), [debouncedSetSearch]);
 
-  const allItems = useMemo(
-    () => [...expenses, ...income, ...savings],
-    [expenses, income, savings]
-  );
+  const allItems = useMemo(() => [...expenses, ...income, ...savings], [expenses, income, savings]);
 
   const typeFilteredItems = useMemo(() => {
     return allItems.filter((item) => {
@@ -219,9 +212,8 @@ export function TableView() {
   }, [typeFilteredItems, customRules]);
 
   const items = useMemo(() => {
-    const base = customFilteredItems;
-    if (!navFilter || navFilter.rules.length === 0) return base;
-    return base.filter((item) => matchesRules(navFilter.rules, item));
+    if (!navFilter || navFilter.rules.length === 0) return customFilteredItems;
+    return customFilteredItems.filter((item) => matchesRules(navFilter.rules, item));
   }, [customFilteredItems, navFilter]);
 
   const displayedItems = useMemo(() => {
@@ -229,148 +221,86 @@ export function TableView() {
     return items.filter((item) => expenseMatchesSearch(item, deferredSearch));
   }, [items, deferredSearch]);
 
-  const navigate = useNavigate();
+  const activeFilterCount =
+    [includeIncome, includeExpenses, includeSavings, includeUntagged].filter((v) => !v).length +
+    (customRules.length > 0 ? 1 : 0);
+
+  const deleteSelection = useCallback(async () => {
+    const deleted = selection.map((id) => getExpenseById(id)).filter((e): e is Expense => e !== undefined);
+    if (deleted.length === 0) return;
+    const res = await service.removeBulkExpenses(deleted.map((e) => e.id));
+    if (res.status >= 400) {
+      toaster.create({ title: "Couldn't delete", description: res.header, type: "error" });
+      return;
+    }
+    setSelection([]);
+    offerUndo(deleted, `Deleted ${plural(deleted.length, "transaction", "transactions")}`);
+  }, [selection, getExpenseById, service, offerUndo]);
 
   return (
     <>
       <GenericPage
-        title={`All Items (${displayedItems.length})`}
+        title="Transactions"
+        leading={
+          returnTo ? (
+            <button className={styles.back} onClick={goBack}>
+              <FiChevronLeft /> {pageLabel(returnTo)}
+            </button>
+          ) : undefined
+        }
         actions={
           <div className={styles.actionRow}>
-            <Button size="sm" variant="outline" onClick={() => enableOverlay(Overlay.AutoCategorizeModal)}>
-              Auto-Categorize
+            <Button size="sm" variant="ghost" onClick={() => enableOverlay(Overlay.AutoCategorizeModal)}>
+              <FiZap /> Auto-categorize
             </Button>
             <Menu.Root closeOnSelect={false}>
               <Menu.Trigger asChild>
-                <Button size="sm" variant="outline">
+                <Button size="sm" variant={activeFilterCount > 0 ? "subtle" : "ghost"}>
                   <LuFilter size={14} />
-                  Filter
+                  {activeFilterCount > 0 ? `Filter · ${activeFilterCount}` : "Filter"}
                 </Button>
               </Menu.Trigger>
               <Menu.Positioner>
-                <Menu.Content>
-                  <Menu.Item
-                    value="custom"
-                    onClick={() => enableOverlay(Overlay.FilterModal)}
-                  >
-                    <span
-                      className={`${styles.filterIndicator} ${customRules.length > 0 ? styles.filterActive : ""}`}
-                    >
-                      {customRules.length > 0 ? `${customRules.length}` : "\u25CB"}
-                    </span>
-                    {customRules.length > 0
-                      ? `Custom Filter (${customRules.length})`
-                      : "Custom Filter"}
-                  </Menu.Item>
+                <Menu.Content minW="13rem">
+                  <Menu.ItemGroup>
+                    <Menu.ItemGroupLabel>Show</Menu.ItemGroupLabel>
+                    <Menu.CheckboxItem value="expenses" checked={includeExpenses} onCheckedChange={setIncludeExpenses}>
+                      Expenses
+                      <Menu.ItemIndicator />
+                    </Menu.CheckboxItem>
+                    <Menu.CheckboxItem value="income" checked={includeIncome} onCheckedChange={setIncludeIncome}>
+                      Income
+                      <Menu.ItemIndicator />
+                    </Menu.CheckboxItem>
+                    <Menu.CheckboxItem value="savings" checked={includeSavings} onCheckedChange={setIncludeSavings}>
+                      Savings
+                      <Menu.ItemIndicator />
+                    </Menu.CheckboxItem>
+                    <Menu.CheckboxItem value="untagged" checked={includeUntagged} onCheckedChange={setIncludeUntagged}>
+                      Untagged
+                      <Menu.ItemIndicator />
+                    </Menu.CheckboxItem>
+                  </Menu.ItemGroup>
                   <Menu.Separator />
-                  <Menu.Item
-                    value="income"
-                    onClick={() => setIncludeIncome((v) => !v)}
-                  >
-                    <span
-                      className={`${styles.filterIndicator} ${includeIncome ? styles.filterActive : ""}`}
-                      style={{ color: "#38a169" }}
-                    >
-                      {includeIncome ? "\u25CF" : "\u25CB"}
-                    </span>
-                    Income
-                  </Menu.Item>
-                  <Menu.Item
-                    value="expenses"
-                    onClick={() => setIncludeExpenses((v) => !v)}
-                  >
-                    <span
-                      className={`${styles.filterIndicator} ${includeExpenses ? styles.filterActive : ""}`}
-                      style={{ color: "#fc8181" }}
-                    >
-                      {includeExpenses ? "\u25CF" : "\u25CB"}
-                    </span>
-                    Expenses
-                  </Menu.Item>
-                  <Menu.Item
-                    value="savings"
-                    onClick={() => setIncludeSavings((v) => !v)}
-                  >
-                    <span
-                      className={`${styles.filterIndicator} ${includeSavings ? styles.filterActive : ""}`}
-                      style={{ color: "#ecc94b" }}
-                    >
-                      {includeSavings ? "\u25CF" : "\u25CB"}
-                    </span>
-                    Savings
-                  </Menu.Item>
-                  <Menu.Item
-                    value="untagged"
-                    onClick={() => setIncludeUntagged((v) => !v)}
-                  >
-                    <span
-                      className={`${styles.filterIndicator} ${includeUntagged ? styles.filterActive : ""}`}
-                    >
-                      {includeUntagged ? "\u25CF" : "\u25CB"}
-                    </span>
-                    Untagged
+                  <Menu.Item value="custom" onClick={() => enableOverlay(Overlay.FilterModal)}>
+                    {customRules.length > 0 ? `Custom filter (${customRules.length} rules)…` : "Custom filter…"}
                   </Menu.Item>
                 </Menu.Content>
               </Menu.Positioner>
             </Menu.Root>
-
+            <Button size="sm" colorPalette="blue" onClick={() => enableOverlay(Overlay.ManualModal)}>
+              <FiPlus /> New expense
+            </Button>
             <Menu.Root>
               <Menu.Trigger asChild>
-                <Button size="sm" variant="ghost" className={styles.kebabBtn}>
+                <Button size="sm" variant="ghost" className={styles.kebabBtn} aria-label="More actions">
                   <BsThreeDotsVertical size={16} />
                 </Button>
               </Menu.Trigger>
               <Menu.Positioner>
                 <Menu.Content>
-                  <Menu.Item
-                    value="create-expense"
-                    onClick={() => enableOverlay(Overlay.ManualModal)}
-                  >
-                    Create Expense
-                  </Menu.Item>
-                  {selection.length > 0 && (
-                    <>
-                      <Menu.Separator />
-                      <Menu.Item
-                        value="inspect-selection"
-                        onClick={() => navigate(Pages.SelectionInsights)}
-                      >
-                        Inspect Selection
-                      </Menu.Item>
-                      <Menu.Item
-                        value="tag-selection"
-                        onClick={() => enableOverlay(Overlay.TagModal)}
-                      >
-                        Tag Selection
-                      </Menu.Item>
-                      <Menu.Item
-                        value="group-selection"
-                        onClick={() => enableOverlay(Overlay.GroupModal)}
-                      >
-                        Set Group
-                      </Menu.Item>
-                      <Menu.Item
-                        value="modify-selection"
-                        onClick={() => enableOverlay(Overlay.EditModal)}
-                      >
-                        Modify Selection
-                      </Menu.Item>
-                      <Menu.Item
-                        value="delete-selection"
-                        onClick={() => setDeleteSelectionOpen(true)}
-                        colorPalette="red"
-                      >
-                        Delete Selection
-                      </Menu.Item>
-                    </>
-                  )}
-                  <Menu.Separator />
-                  <Menu.Item
-                    value="delete-all"
-                    onClick={() => setDeleteAllOpen(true)}
-                    colorPalette="red"
-                  >
-                    Delete All
+                  <Menu.Item value="delete-all" onClick={() => setDeleteAllOpen(true)} color="fg.error">
+                    Delete all transactions…
                   </Menu.Item>
                 </Menu.Content>
               </Menu.Positioner>
@@ -383,34 +313,30 @@ export function TableView() {
           {navFilter && navFilter.rules.length > 0 && (
             <div className={styles.navFilterBanner}>
               <span className={styles.navFilterText}>
-                Filtered from <strong>{navFilter.source}</strong> — {navFilter.rules.length}{" "}
-                rule{navFilter.rules.length === 1 ? "" : "s"} applied.
+                Showing transactions from <strong>{navFilter.source}</strong>
               </span>
               <button className={styles.navFilterClear} onClick={clearNavFilter}>
-                Clear
+                Show all
               </button>
             </div>
           )}
-          <Input
-            type="search"
-            placeholder="Search..."
-            onChange={(e) => debouncedSetSearch(e.target.value)}
-            className={styles.searchInput}
-          />
+          <div className={styles.toolbarRow}>
+            <Input
+              type="search"
+              placeholder="Search transactions"
+              onChange={(e) => debouncedSetSearch(e.target.value)}
+              className={styles.searchInput}
+            />
+            <span className={styles.resultCount}>{plural(displayedItems.length, "transaction", "transactions")}</span>
+          </div>
+          {selection.length > 0 && <SelectionBar count={selection.length} onDelete={deleteSelection} />}
           <div className={styles.tableWrap}>
             <CoreTable items={displayedItems} />
           </div>
         </div>
       </GenericPage>
 
-      <ResetExpensesDialog
-        open={deleteAllOpen}
-        onOpenChange={setDeleteAllOpen}
-      />
-      <DeleteSelectionDialog
-        open={deleteSelectionOpen}
-        onOpenChange={setDeleteSelectionOpen}
-      />
+      <DeleteAllDialog open={deleteAllOpen} onOpenChange={setDeleteAllOpen} />
     </>
   );
 }

@@ -1,5 +1,4 @@
 import { SsdiPayPeriod, Expense } from "@/types/types";
-import styles from "./SSDI.module.scss";
 
 export const TWP_LIMIT = 9;
 
@@ -170,54 +169,4 @@ export function computeMonthlyRows(
   const isCompliant = !rows.some((r) => r.twpStatus === "exhausted");
 
   return { rows, twpCount, cessationKey, gracePeriodEnd, isCompliant };
-}
-
-type Props = {
-  rows: MonthlyRow[];
-};
-
-export function MonthlyEarningsTable({ rows }: Props) {
-  if (rows.length === 0) {
-    return (
-      <div className={styles.emptyPreview}>
-        Add pay periods with begin/end dates and gross earnings to see the monthly breakdown.
-      </div>
-    );
-  }
-
-  const fmt = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-
-  return (
-    <table className={styles.table}>
-      <thead>
-        <tr>
-          <th>Month</th>
-          <th>Gross Earning Total</th>
-          <th>Deposit Total</th>
-          <th>Status</th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((row) => (
-          <tr key={row.monthKey}>
-            <td>{row.label}</td>
-            <td className={styles.amountCell}>${fmt(row.earned)}</td>
-            <td className={styles.amountCell}>${fmt(row.deposit)}</td>
-            <td className={
-              row.twpStatus === "exhausted" ? styles.statusOver :
-              row.twpStatus === "cessation" ? styles.statusOver :
-              row.twpStatus === "twp" ? styles.statusTwp :
-              styles.statusUnder
-            }>
-              {row.twpStatus === "exhausted" && "✕ Over SGA (Exhausted)"}
-              {row.twpStatus === "cessation" && "Over SGA (Cessation Period)"}
-              {row.twpStatus === "twp" && "TWP Month Used"}
-              {row.twpStatus === "under" && !row.inCessationPeriod && "Under SGA"}
-              {row.twpStatus === "under" && row.inCessationPeriod && "Under SGA (Cessation Period)"}
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
 }

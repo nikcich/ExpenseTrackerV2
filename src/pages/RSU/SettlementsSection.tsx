@@ -1,10 +1,19 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
 import type { Grant, RsuSettlement } from "@/types/types";
-import { formatShortDate, preventDoubleClick } from "@/utils/utils";
+import { formatShortDate } from "@/utils/utils";
 import { settlementNetShares } from "@/utils/rsu-forecast";
-import { EntityTable } from "./EntityTable";
+import {
+  NumberInput,
+  RecordActions,
+  RecordField,
+  RecordFields,
+  RecordList,
+  RecordRow,
+  RecordSection,
+  recordInputClass,
+  useRecordEditor,
+} from "@/components/RecordList/RecordList";
 import { formatRsuMoney } from "./rsuPageUtils";
-import styles from "./RSU.module.scss";
 
 const emptySettlement = (): Partial<RsuSettlement> => ({
   grantId: "",
@@ -29,162 +38,113 @@ export function SettlementsSection({
   onUpdate: (id: string, settlement: RsuSettlement) => void;
   onRemove: (id: string) => void;
 }) {
-  const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState<Partial<RsuSettlement>>(emptySettlement());
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const editor = useRecordEditor<RsuSettlement>(emptySettlement);
+  const { form, patch } = editor;
+  const valid = !!form.grantId && !!form.date && !!form.shares && !!form.basisPrice;
 
   const sortedSettlements = useMemo(
     () => [...settlements].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()),
-    [settlements]
+    [settlements],
   );
 
-  const cancel = () => {
-    setForm(emptySettlement());
-    setShowForm(false);
-    setEditingId(null);
+  const startNew = () => {
+    editor.startNew();
+    if (grants.length === 1) patch({ grantId: grants[0].id });
   };
 
-  const save = useCallback(
-    preventDoubleClick(() => {
-      if (!form.grantId || !form.date || !form.shares || !form.basisPrice) return;
-      const settlement: RsuSettlement = {
-        id: editingId ?? "",
-        grantId: form.grantId,
-        date: form.date,
-        shares: Number(form.shares),
-        basisPrice: Number(form.basisPrice),
-        sharesWithheld: Number(form.sharesWithheld ?? 0),
-      };
-      if (editingId) onUpdate(editingId, settlement);
-      else onAdd(settlement);
-      cancel();
-    }),
-    [form, editingId, onAdd, onUpdate]
+  const save = useCallback(() => {
+    if (!valid) return;
+    const settlement: RsuSettlement = {
+      id: editor.isNew ? "" : (editor.editingId ?? ""),
+      grantId: form.grantId!,
+      date: form.date!,
+      shares: Number(form.shares),
+      basisPrice: Number(form.basisPrice),
+      sharesWithheld: Number(form.sharesWithheld ?? 0),
+    };
+    if (editor.isNew) onAdd(settlement);
+    else onUpdate(settlement.id, settlement);
+    editor.close();
+  }, [valid, form, editor, onAdd, onUpdate]);
+
+  const netPreview =
+    form.shares && form.basisPrice
+      ? `${(Number(form.shares) - Number(form.sharesWithheld ?? 0)).toLocaleString()} net shares worth ${formatRsuMoney(
+          (Number(form.shares) - Number(form.sharesWithheld ?? 0)) * Number(form.basisPrice),
+        )}`
+      : undefined;
+
+  const fields = (
+    <RecordFields>
+      <RecordField label="Grant">
+        <select className={recordInputClass} value={form.grantId ?? ""} onChange={(e) => patch({ grantId: e.target.value })}>
+          <option value="">Choose a grant…</option>
+          {grants.map((g) => (
+            <option key={g.id} value={g.id}>
+              {g.name}
+            </option>
+          ))}
+        </select>
+      </RecordField>
+      <RecordField label="Delivered on">
+        <input className={recordInputClass} type="date" value={form.date ?? ""} onChange={(e) => patch({ date: e.target.value })} />
+      </RecordField>
+      <RecordField label="Shares delivered">
+        <NumberInput value={form.shares} onChange={(n) => patch({ shares: n })} />
+      </RecordField>
+      <RecordField label="Withheld for tax" hint="Shares your employer kept to cover taxes.">
+        <NumberInput value={form.sharesWithheld} onChange={(n) => patch({ sharesWithheld: n })} />
+      </RecordField>
+      <RecordField label="Cost basis per share" hint={netPreview}>
+        <NumberInput value={form.basisPrice} onChange={(n) => patch({ basisPrice: n })} />
+      </RecordField>
+    </RecordFields>
   );
 
   return (
-    <div className={styles.section}>
-      <div className={styles.sectionHeader}>
-        <span className={styles.sectionTitle}>Settlements</span>
-        <button
-          className={styles.addBtn}
-          onClick={() => {
-            cancel();
-            setShowForm(!showForm);
-          }}
-        >
-          {showForm ? "Cancel" : "+ Add Settlement"}
-        </button>
-      </div>
-
-      <p className={styles.sectionNote}>
-        Settlement is when shares are actually delivered — cost basis and any tax withholding are
-        set here, independent of the vest date/schedule above.
-      </p>
-
-      {showForm && (
-        <div className={styles.inlineForm}>
-          <div className={styles.field}>
-            <span className={styles.fieldLabel}>Grant</span>
-            <select
-              className={styles.fieldInput}
-              value={form.grantId ?? ""}
-              onChange={(e) => setForm({ ...form, grantId: e.target.value })}
+    <RecordSection
+      title="Settlements"
+      description="When vested shares were actually delivered to you, with the tax withheld and the cost basis."
+      addLabel="Add settlement"
+      onAdd={grants.length > 0 ? startNew : undefined}
+    >
+      <RecordList empty={grants.length === 0 ? "Add a grant first." : "No settlements recorded yet."}>
+        {editor.isNew && (
+          <RecordRow title="New settlement" expanded onToggle={editor.close}>
+            {fields}
+            <RecordActions onCancel={editor.close} onSave={save} saveLabel="Add settlement" saveDisabled={!valid} />
+          </RecordRow>
+        )}
+        {sortedSettlements.map((s) => {
+          const net = settlementNetShares(s);
+          const withheld = s.sharesWithheld ?? 0;
+          return (
+            <RecordRow
+              key={s.id}
+              title={formatShortDate(s.date)}
+              summary={`${grantMap.get(s.grantId)?.name ?? "Unknown grant"} · ${
+                withheld > 0
+                  ? `${s.shares.toLocaleString()} delivered − ${withheld.toLocaleString()} withheld = ${net.toLocaleString()} net`
+                  : `${net.toLocaleString()} shares`
+              } at ${formatRsuMoney(s.basisPrice)}`}
+              trailing={formatRsuMoney(net * s.basisPrice)}
+              expanded={editor.editingId === s.id}
+              onToggle={() => editor.toggle(s)}
             >
-              <option value="">Select grant...</option>
-              {grants.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className={styles.field}>
-            <span className={styles.fieldLabel}>Settlement Date</span>
-            <input
-              className={styles.fieldInput}
-              type="date"
-              value={form.date ?? ""}
-              onChange={(e) => setForm({ ...form, date: e.target.value })}
-            />
-          </div>
-          <div className={styles.field}>
-            <span className={styles.fieldLabel}>Shares Settled</span>
-            <input
-              className={styles.fieldInput}
-              type="number"
-              step="any"
-              value={form.shares ?? ""}
-              onChange={(e) => setForm({ ...form, shares: Number(e.target.value) })}
-            />
-          </div>
-          <div className={styles.field}>
-            <span className={styles.fieldLabel}>Basis Price</span>
-            <input
-              className={styles.fieldInput}
-              type="number"
-              step="any"
-              value={form.basisPrice ?? ""}
-              onChange={(e) => setForm({ ...form, basisPrice: Number(e.target.value) })}
-            />
-          </div>
-          <div className={styles.field}>
-            <span className={styles.fieldLabel}>Shares Withheld (tax)</span>
-            <input
-              className={styles.fieldInput}
-              type="number"
-              step="any"
-              value={form.sharesWithheld ?? 0}
-              onChange={(e) => setForm({ ...form, sharesWithheld: Number(e.target.value) })}
-            />
-          </div>
-          <div className={styles.formActions}>
-            <button className={styles.saveBtn} onClick={save}>
-              Save
-            </button>
-            <button className={styles.cancelBtn} onClick={cancel}>
-              Cancel
-            </button>
-          </div>
-        </div>
-      )}
-
-      {sortedSettlements.length > 0 && (
-        <EntityTable
-          columns={[
-            { header: "Grant", render: (s) => grantMap.get(s.grantId)?.name ?? "—" },
-            { header: "Date", render: (s) => formatShortDate(s.date) },
-            { header: "Shares", align: "right", render: (s) => s.shares.toLocaleString() },
-            {
-              header: "Withheld",
-              align: "right",
-              render: (s) => (s.sharesWithheld ?? 0).toLocaleString(),
-            },
-            {
-              header: "Net Shares",
-              align: "right",
-              render: (s) => settlementNetShares(s).toLocaleString(),
-            },
-            {
-              header: "Basis Price",
-              align: "right",
-              render: (s) => formatRsuMoney(s.basisPrice),
-            },
-            {
-              header: "Net Value",
-              align: "right",
-              render: (s) => formatRsuMoney(settlementNetShares(s) * s.basisPrice),
-            },
-          ]}
-          rows={sortedSettlements}
-          onEdit={(s) => {
-            setForm({ ...s });
-            setEditingId(s.id);
-            setShowForm(true);
-          }}
-          onDelete={(s) => onRemove(s.id)}
-        />
-      )}
-    </div>
+              {fields}
+              <RecordActions
+                onDelete={() => {
+                  onRemove(s.id);
+                  editor.close();
+                }}
+                onCancel={editor.close}
+                onSave={save}
+                saveDisabled={!valid}
+              />
+            </RecordRow>
+          );
+        })}
+      </RecordList>
+    </RecordSection>
   );
 }

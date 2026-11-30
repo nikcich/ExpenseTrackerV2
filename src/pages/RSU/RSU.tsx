@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { SegmentGroup } from "@chakra-ui/react";
+import { Button, SegmentGroup } from "@chakra-ui/react";
 import { FaCoins } from "react-icons/fa";
 import { GenericPage } from "@/components/GenericPage/GenericPage";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -17,10 +17,7 @@ import { GrantsSection } from "./GrantsSection";
 import { VestsSection } from "./VestsSection";
 import { SettlementsSection } from "./SettlementsSection";
 import { SalesSection } from "./SalesSection";
-import { AppreciationSection } from "./AppreciationSection";
-import { ForecastSection } from "./ForecastSection";
-import { TotalValueSection } from "./TotalValueSection";
-import { SummaryHeader } from "./SummaryHeader";
+import { RsuOverview } from "./RsuOverview";
 import {
   buildEntityMaps,
   computeStockAppreciation,
@@ -36,7 +33,7 @@ type View = "overview" | "manage";
 
 const VIEW_ITEMS = [
   { value: "overview", label: "Overview" },
-  { value: "manage", label: "Manage Data" },
+  { value: "manage", label: "Records" },
 ];
 
 export function RSU() {
@@ -51,7 +48,7 @@ export function RSU() {
   const [selectedForecastGrantId, setSelectedForecastGrantId] = useState<string | null>(null);
   const [forecastUnit, setForecastUnit] = useState<"shares" | "dollars">("shares");
   const [forecastPrices, setForecastPrices] = useState<Map<string, number>>(new Map());
-  const [summaryMode, setSummaryMode] = useState<"stock" | "grant">("stock");
+  const [summaryMode, setSummaryMode] = useState<"stock" | "grant">("grant");
 
   const { stockMap, grantMap } = useMemo(() => buildEntityMaps(stocks, grants), [stocks, grants]);
 
@@ -110,7 +107,7 @@ export function RSU() {
       hasRange={false}
       needsData={false}
       actions={
-        hasData ? (
+        hasData || view === "manage" ? (
           <SegmentGroup.Root value={view} onValueChange={(e) => setView(e.value as View)} size="sm">
             <SegmentGroup.Indicator />
             <SegmentGroup.Items items={VIEW_ITEMS} />
@@ -118,37 +115,38 @@ export function RSU() {
         ) : undefined
       }
     >
-      {!hasData ? (
+      {!hasData && view !== "manage" ? (
         <EmptyState
           icon={<FaCoins />}
           title="No RSU data yet"
-          description="Add a stock to start tracking your RSU grants, vests, and settlements."
+          description="Track your grants as they vest and settle, and see what your shares are worth. Start by adding the stock your grants are in."
+          action={
+            <Button size="sm" colorPalette="blue" onClick={() => setView("manage")}>
+              Add your first stock
+            </Button>
+          }
         />
       ) : view === "overview" ? (
-        <div className={styles.page}>
-          <SummaryHeader
-            vests={vests}
-            settlements={settlements}
-            totalRsuValue={totalRsuValue}
-            timeline={valueTimeline}
-            unvested={unvestedSummary}
-            pendingSettlement={pendingSettlementSummary}
-          />
-          <TotalValueSection rows={totalValueRows} mode={summaryMode} setMode={setSummaryMode} />
-          <AppreciationSection rows={stockAppreciation} />
-          <ForecastSection
-            grants={grants}
-            vests={vests}
-            stockMap={stockMap}
-            chartData={forecastChartData}
-            forecastUnit={forecastUnit}
-            setForecastUnit={setForecastUnit}
-            forecastPrices={forecastPrices}
-            setForecastPrices={setForecastPrices}
-            selectedForecastGrantId={selectedForecastGrantId}
-            setSelectedForecastGrantId={setSelectedForecastGrantId}
-          />
-        </div>
+        <RsuOverview
+          settlements={settlements}
+          grants={grants}
+          stockMap={stockMap}
+          totalRsuValue={totalRsuValue}
+          timeline={valueTimeline}
+          unvested={unvestedSummary}
+          pendingSettlement={pendingSettlementSummary}
+          totalValueRows={totalValueRows}
+          groupMode={summaryMode}
+          setGroupMode={setSummaryMode}
+          appreciation={stockAppreciation}
+          forecast={forecastChartData}
+          unit={forecastUnit}
+          setUnit={setForecastUnit}
+          prices={forecastPrices}
+          setPrices={setForecastPrices}
+          selectedGrantId={selectedForecastGrantId}
+          setSelectedGrantId={setSelectedForecastGrantId}
+        />
       ) : (
         <div className={styles.page}>
           <StocksSection
