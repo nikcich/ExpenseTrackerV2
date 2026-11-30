@@ -116,7 +116,7 @@ const NearbyShareContent = () => {
       } else if (decision !== "decline") {
         toaster.create({
           id: shareToastId(offer.offerId),
-          title: `Receiving data from ${offer.fromName}…`,
+          title: decision === "save" ? `Saving data from ${offer.fromName}…` : `Receiving data from ${offer.fromName}…`,
           type: "loading",
         });
       }
@@ -301,7 +301,7 @@ const IncomingOffer = ({
       <span className={styles.hint}>
         {confirmingReplace
           ? "This deletes all data on this device and uses theirs instead. A backup is kept so you can undo."
-          : "Merge adds what you don't have yet and keeps everything you do. Replace swaps all your data for theirs."}
+          : "Merge adds what you don't have yet. Replace swaps all your data for theirs. Save as file keeps a copy in Downloads and changes nothing here."}
       </span>
       <div className={styles.actions}>
         <button className={styles.btn} onClick={() => onRespond(offer, "decline")}>
@@ -319,6 +319,9 @@ const IncomingOffer = ({
           </>
         ) : (
           <>
+            <button className={styles.btn} onClick={() => onRespond(offer, "save")}>
+              Save as file
+            </button>
             <button className={styles.btn} onClick={() => setConfirmingReplace(true)}>
               Replace all
             </button>

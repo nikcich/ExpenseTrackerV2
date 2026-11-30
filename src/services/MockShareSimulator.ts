@@ -271,6 +271,18 @@ export class MockShareSimulator {
   }
 
   private apply(offerId: string, offer: PendingOffer, decision: Exclude<ShareDecision, "decline">) {
+    if (decision === "save") {
+      const count = Object.keys(asRecord(offer.data[KnownStoreKeys.Expenses])).length;
+      const fileName = `Expense Tracker from ${offer.fromName} ${new Date().toISOString().slice(0, 10)}.json`;
+      this.events$.next({
+        type: "saved",
+        offerId,
+        fromName: offer.fromName,
+        message: `Saved ${plural(count, "transaction", "transactions")} as ${fileName}`,
+        path: `mock://downloads/${fileName}`,
+      });
+      return;
+    }
     const current = this.getStore();
     const backupPath = this.backup(current, decision, offer.fromName);
     let next: Store;

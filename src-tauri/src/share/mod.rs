@@ -20,6 +20,11 @@ use tokio::time::timeout;
 use transfer::{ReceiveDecision, CHUNK_BYTES, MAX_PAYLOAD_BYTES};
 
 const SHARE_EVENT: &str = "share-event";
+
+enum Received {
+    Applied(transfer::Applied),
+    Saved(transfer::SavedFile),
+}
 const MAX_WRONG_CODES: u32 = 3;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(15);
@@ -61,6 +66,8 @@ enum ShareEvent {
     OfferExpired { offer_id: String },
     #[serde(rename_all = "camelCase")]
     Applied { offer_id: String, from_name: String, message: String, backup_path: String },
+    #[serde(rename_all = "camelCase")]
+    Saved { offer_id: String, from_name: String, message: String, path: String },
     #[serde(rename_all = "camelCase")]
     TransferFailed { offer_id: String, from_name: String, reason: String },
     #[serde(rename_all = "camelCase")]
@@ -492,13 +499,36 @@ async fn handle_connection(
     }
 
     let outcome = match receive_payload(&mut paired.channel).await {
-        Ok(bytes) => transfer::parse_incoming(&bytes)
-            .and_then(|payload| transfer::apply(app, &payload.data, decision, &paired.peer_name)),
+        Ok(bytes) => transfer::parse_incoming(&bytes).and_then(|payload| match decision {
+            ReceiveDecision::Save => {
+                transfer::save_to_file(app, &payload, &paired.peer_name).map(Received::Saved)
+            }
+            _ => transfer::apply(app, &payload.data, decision, &paired.peer_name).map(Received::Applied),
+        }),
         Err(e) => Err(e),
     };
 
     match outcome {
-        Ok(applied) => {
+        Ok(Received::Saved(saved)) => {
+            let _ = paired
+                .channel
+                .send(&Message::Done {
+                    applied: true,
+                    message: saved.message.clone(),
+                })
+                .await;
+            emit(
+                app,
+                ShareEvent::Saved {
+                    offer_id,
+                    from_name: paired.peer_name,
+                    message: saved.message,
+                    path: saved.path,
+                },
+            );
+            Ok(())
+        }
+        Ok(Received::Applied(applied)) => {
             let _ = paired
                 .channel
                 .send(&Message::Done {

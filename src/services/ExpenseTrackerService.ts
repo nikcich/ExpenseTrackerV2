@@ -67,7 +67,7 @@ export type ShareTransferSummary = {
   bytes: number;
 };
 
-export type ShareDecision = "decline" | "merge" | "replace";
+export type ShareDecision = "decline" | "merge" | "replace" | "save";
 
 export type ShareBackup = {
   path: string;
@@ -83,6 +83,7 @@ export type ShareEvent =
   | { type: "offer"; offerId: string; fromName: string; summary: ShareTransferSummary }
   | { type: "offerExpired"; offerId: string }
   | { type: "applied"; offerId: string; fromName: string; message: string; backupPath: string }
+  | { type: "saved"; offerId: string; fromName: string; message: string; path: string }
   | { type: "transferFailed"; offerId: string; fromName: string; reason: string }
   | { type: "pinged"; fromName: string }
   | { type: "backupsChanged" }

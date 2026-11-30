@@ -21,6 +21,7 @@ pub enum ReceiveDecision {
     Decline,
     Merge,
     Replace,
+    Save,
 }
 
 pub struct Outgoing {
@@ -66,6 +67,11 @@ pub struct BackupEntry {
 pub struct Applied {
     pub message: String,
     pub backup_path: String,
+}
+
+pub struct SavedFile {
+    pub message: String,
+    pub path: String,
 }
 
 pub fn build_outgoing(app: &AppHandle) -> Result<Outgoing, String> {
@@ -151,13 +157,74 @@ pub fn apply(
             let message = merge::describe_replace(&next);
             (next, message)
         }
-        ReceiveDecision::Decline => return Err("Nothing to apply".to_string()),
+        ReceiveDecision::Decline | ReceiveDecision::Save => return Err("Nothing to apply".to_string()),
     };
 
     commit(app, &current, &next)?;
     Ok(Applied {
         message,
         backup_path: backup_path.to_string_lossy().into_owned(),
+    })
+}
+
+fn sanitize_file_part(name: &str) -> String {
+    let cleaned: String = name
+        .chars()
+        .filter(|c| c.is_alphanumeric() || matches!(c, ' ' | '-' | '_' | '\'' | '.'))
+        .collect();
+    let trimmed = cleaned.trim().trim_matches('.').to_string();
+    if trimmed.is_empty() {
+        "another device".to_string()
+    } else {
+        trimmed
+    }
+}
+
+fn unique_path(dir: &Path, stem: &str) -> PathBuf {
+    let first = dir.join(format!("{stem}.json"));
+    if !first.exists() {
+        return first;
+    }
+    (2..)
+        .map(|n| dir.join(format!("{stem} ({n}).json")))
+        .find(|p| !p.exists())
+        .expect("an unused file name exists")
+}
+
+pub fn save_to_file(app: &AppHandle, payload: &ExportPayload, from_name: &str) -> Result<SavedFile, String> {
+    let dir = app
+        .path()
+        .download_dir()
+        .or_else(|_| app.path().app_data_dir())
+        .map_err(|e| format!("Couldn't find a folder to save to: {e}"))?;
+    std::fs::create_dir_all(&dir).map_err(|e| format!("Couldn't open {}: {e}", dir.display()))?;
+
+    let stem = format!(
+        "Expense Tracker from {} {}",
+        sanitize_file_part(from_name),
+        chrono::Local::now().format("%Y-%m-%d")
+    );
+    let path = unique_path(&dir, &stem);
+    let bytes = serde_json::to_vec_pretty(payload).map_err(|e| e.to_string())?;
+    std::fs::write(&path, bytes).map_err(|e| format!("Couldn't save the file: {e}"))?;
+
+    let expenses = payload
+        .data
+        .get("expenses")
+        .and_then(Value::as_object)
+        .map_or(0, |e| e.len());
+    let file_name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    Ok(SavedFile {
+        message: format!(
+            "Saved {} {} as {}",
+            expenses,
+            if expenses == 1 { "transaction" } else { "transactions" },
+            file_name
+        ),
+        path: path.to_string_lossy().into_owned(),
     })
 }
 
@@ -285,6 +352,25 @@ fn prune_backups(dir: &Path) {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn sanitize_file_part_strips_path_characters() {
+        assert_eq!(sanitize_file_part("../../etc/passwd"), "etcpasswd");
+        assert_eq!(sanitize_file_part("Nik's MacBook"), "Nik's MacBook");
+        assert_eq!(sanitize_file_part("///"), "another device");
+    }
+
+    #[test]
+    fn unique_path_never_overwrites_an_existing_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let first = unique_path(dir.path(), "Backup");
+        assert_eq!(first.file_name().unwrap(), "Backup.json");
+        std::fs::write(&first, "x").unwrap();
+        let second = unique_path(dir.path(), "Backup");
+        assert_eq!(second.file_name().unwrap(), "Backup (2).json");
+        std::fs::write(&second, "x").unwrap();
+        assert_eq!(unique_path(dir.path(), "Backup").file_name().unwrap(), "Backup (3).json");
+    }
 
     #[test]
     fn summarize_counts_expenses_dates_and_records() {

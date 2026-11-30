@@ -33,6 +33,16 @@ export const ShareNotifications = () => {
               action: { label: "Undo", onClick: () => undo(event.backupPath) },
             });
             break;
+          case "saved":
+            toaster.dismiss(shareToastId(event.offerId));
+            toaster.create({
+              title: `Saved data from ${event.fromName}`,
+              description: `${event.message}. Nothing on this device changed — import it later from Data → Import backup.`,
+              type: "success",
+              duration: 15000,
+              action: { label: "Show in folder", onClick: () => service.revealItemInDir(event.path) },
+            });
+            break;
           case "transferFailed":
             toaster.dismiss(shareToastId(event.offerId));
             toaster.create({
