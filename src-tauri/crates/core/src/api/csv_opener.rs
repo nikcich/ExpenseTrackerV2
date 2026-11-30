@@ -8,13 +8,11 @@ use crate::definition::dynamic_csv_definition::DynamicCsvDefinition;
 use crate::model::expense::Expense;
 use crate::model::response::{Response, Status};
 use crate::service::csv_file_service::{open_csv_file_and_find_definitions, open_file_from_path};
-use crate::store::app_store::ExpenseStore;
 use chrono::Utc;
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::error::Error as StdError;
-use tauri::AppHandle;
-use tauri::State;
+use crate::host::HostRef;
 
 /// Opens a CSV file from a given path.
 ///
@@ -24,8 +22,11 @@ use tauri::State;
 /// If an error occurred, the response will contain an error message in header.
 /// Returns:
 /// Response message containing Status code, Header message (String), and JSON Body
-#[tauri::command]
-pub fn open_csv_from_path(file: String, custom_definitions_json: Option<String>) -> Response {
+pub fn open_csv_from_path(host: &HostRef, file: String, custom_definitions_json: Option<String>) -> Response {
+    let file = match host.resolve_user_path(&file) {
+        Ok(p) => p,
+        Err(e) => return Response::err(e, Option::<Vec<String>>::None),
+    };
     match open_file_from_path(&file) {
         Ok(file) => {
             println!("File opened: {:?}", file);
@@ -74,14 +75,16 @@ pub fn open_csv_from_path(file: String, custom_definitions_json: Option<String>)
     }
 }
 
-#[tauri::command]
 pub fn parse_csv_from_path(
-    app_handle: AppHandle,
-    expense_store_state: State<'_, ExpenseStore>,
+    host: &HostRef,
     path: String,
     csv_definition_key: String,
     custom_definitions_json: Option<String>,
 ) -> Response {
+    let path = match host.resolve_user_path(&path) {
+        Ok(p) => p,
+        Err(e) => return Response::err(e, Option::<String>::None),
+    };
     let csv_definition = if let Some(builtin_key) = match csv_definition_key.as_str() {
         "WellsFargo" => Some(CsvDefinitionKey::WellsFargo),
         "WellsFargo2026" => Some(CsvDefinitionKey::WellsFargo2026),
@@ -124,16 +127,16 @@ pub fn parse_csv_from_path(
     };
 
     match crate::service::csv_file_service::parse_csv_file_with_definition(
-        expense_store_state.inner(),
+        host.store(),
         path,
         &csv_definition,
     ) {
         Ok((added_count, duplicate_count, _min_date, _max_date)) => {
-            notify_store_changed(&app_handle, "expenses");
+            notify_store_changed(&**host, "expenses");
 
             let today = Utc::now().format("%Y-%m-%d").to_string();
 
-            let mut history: Vec<Value> = expense_store_state
+            let mut history: Vec<Value> = host.store()
                 .get_json_value("import_history")
                 .ok()
                 .flatten()
@@ -142,7 +145,7 @@ pub fn parse_csv_from_path(
 
             history.push(json!(today));
 
-            let _ = expense_store_state.set_json_value("import_history", Value::Array(history));
+            let _ = host.store().set_json_value("import_history", Value::Array(history));
 
             return Response::new(
                 Status::Created,
@@ -165,16 +168,14 @@ pub fn parse_csv_from_path(
     }
 }
 
-#[tauri::command]
 pub fn add_expense_manual(
-    app_handle: AppHandle,
-    expense_store_state: State<'_, ExpenseStore>,
+    host: &HostRef,
     expense: Expense,
 ) -> Response {
-    match expense_store_state.add_expense(expense, true) {
+    match host.store().add_expense(expense, true) {
         Ok(added) => {
             if added {
-                notify_store_changed(&app_handle, "expenses");
+                notify_store_changed(&**host, "expenses");
                 return Response::new(
                     Status::Created,
                     String::from("Expense added successfully"),
@@ -197,16 +198,14 @@ pub fn add_expense_manual(
     }
 }
 
-#[tauri::command]
 pub fn restore_expenses(
-    app_handle: AppHandle,
-    expense_store_state: State<'_, ExpenseStore>,
+    host: &HostRef,
     expenses: Vec<Expense>,
 ) -> Response {
-    match expense_store_state.restore_expenses(expenses) {
+    match host.store().restore_expenses(expenses) {
         Ok(restored) => {
             if restored > 0 {
-                notify_store_changed(&app_handle, "expenses");
+                notify_store_changed(&**host, "expenses");
             }
             Response::ok(format!("Restored {restored} expenses"), Some(restored))
         }
@@ -214,16 +213,14 @@ pub fn restore_expenses(
     }
 }
 
-#[tauri::command]
 pub fn remove_bulk_expenses(
-    app_handle: AppHandle,
-    expense_store_state: State<'_, ExpenseStore>,
+    host: &HostRef,
     hashes: Vec<String>,
 ) -> Response {
-    match expense_store_state.remove_bulk_expenses(hashes) {
+    match host.store().remove_bulk_expenses(hashes) {
         Ok(updated) => {
             if updated {
-                notify_store_changed(&app_handle, "expenses");
+                notify_store_changed(&**host, "expenses");
                 return Response::ok(
                     String::from("Expenses removed successfully"),
                     Option::<String>::None,
@@ -245,16 +242,14 @@ pub fn remove_bulk_expenses(
     }
 }
 
-#[tauri::command]
 pub fn remove_expense(
-    app_handle: AppHandle,
-    expense_store_state: State<'_, ExpenseStore>,
+    host: &HostRef,
     hash: String,
 ) -> Response {
-    match expense_store_state.remove_expense(&hash) {
+    match host.store().remove_expense(&hash) {
         Ok(updated) => {
             if updated {
-                notify_store_changed(&app_handle, "expenses");
+                notify_store_changed(&**host, "expenses");
                 return Response::ok(
                     String::from("Expense removed successfully"),
                     Option::<String>::None,
@@ -276,17 +271,15 @@ pub fn remove_expense(
     }
 }
 
-#[tauri::command]
 pub fn update_bulk_expenses(
-    app_handle: AppHandle,
-    expense_store_state: State<'_, ExpenseStore>,
+    host: &HostRef,
     hashes: Vec<String>,
     expenses: Vec<Expense>,
 ) -> Response {
-    match expense_store_state.update_bulk_expenses(hashes, expenses) {
+    match host.store().update_bulk_expenses(hashes, expenses) {
         Ok(updated) => {
             if updated {
-                notify_store_changed(&app_handle, "expenses");
+                notify_store_changed(&**host, "expenses");
                 return Response::ok(
                     String::from("Expenses updated successfully"),
                     Option::<String>::None,
@@ -308,17 +301,15 @@ pub fn update_bulk_expenses(
     }
 }
 
-#[tauri::command]
 pub fn update_expense(
-    app_handle: AppHandle,
-    expense_store_state: State<'_, ExpenseStore>,
+    host: &HostRef,
     hash: String,
     expense: Expense,
 ) -> Response {
-    match expense_store_state.update_expense(hash, expense) {
+    match host.store().update_expense(hash, expense) {
         Ok(updated) => {
             if updated {
-                notify_store_changed(&app_handle, "expenses");
+                notify_store_changed(&**host, "expenses");
                 return Response::ok(
                     String::from("Expense updated successfully"),
                     Option::<String>::None,
@@ -340,9 +331,12 @@ pub fn update_expense(
     }
 }
 
-#[tauri::command]
-pub fn save_csv_to_path(path: String, content: String) -> Response {
-    match fs::write(&path, content) {
+pub fn save_csv_to_path(host: &HostRef, path: String, content: String) -> Response {
+    let target = match host.resolve_user_path(&path) {
+        Ok(p) => p,
+        Err(e) => return Response::err(e, Option::<String>::None),
+    };
+    match fs::write(&target, content) {
         Ok(_) => Response::ok(String::from("File saved successfully"), Some(path)),
         Err(e) => Response::err(
             format!("Failed to save file: {}", e),
@@ -351,9 +345,12 @@ pub fn save_csv_to_path(path: String, content: String) -> Response {
     }
 }
 
-#[tauri::command]
-pub fn save_binary_to_path(path: String, bytes: Vec<u8>) -> Response {
-    match fs::write(&path, bytes) {
+pub fn save_binary_to_path(host: &HostRef, path: String, bytes: Vec<u8>) -> Response {
+    let target = match host.resolve_user_path(&path) {
+        Ok(p) => p,
+        Err(e) => return Response::err(e, Option::<String>::None),
+    };
+    match fs::write(&target, bytes) {
         Ok(_) => Response::ok(String::from("File saved successfully"), Some(path)),
         Err(e) => Response::err(
             format!("Failed to save file: {}", e),
@@ -362,8 +359,11 @@ pub fn save_binary_to_path(path: String, bytes: Vec<u8>) -> Response {
     }
 }
 
-#[tauri::command]
-pub fn read_text_file(path: String) -> Response {
+pub fn read_text_file(host: &HostRef, path: String) -> Response {
+    let path = match host.resolve_user_path(&path) {
+        Ok(p) => p,
+        Err(e) => return Response::err(e, Option::<String>::None),
+    };
     match fs::read_to_string(&path) {
         Ok(content) => Response::ok(String::from("File read successfully"), Some(content)),
         Err(e) => Response::err(
@@ -373,8 +373,11 @@ pub fn read_text_file(path: String) -> Response {
     }
 }
 
-#[tauri::command]
-pub fn read_csv_preview(path: String, rows: usize) -> Response {
+pub fn read_csv_preview(host: &HostRef, path: String, rows: usize) -> Response {
+    let path = match host.resolve_user_path(&path) {
+        Ok(p) => p,
+        Err(e) => return Response::err(e, Option::<Vec<Vec<String>>>::None),
+    };
     let file = match open_file_from_path(&path) {
         Ok(f) => f,
         Err(e) => {
@@ -412,8 +415,11 @@ pub struct PreviewResult {
     pub error: Option<String>,
 }
 
-#[tauri::command]
-pub fn preview_csv_parse(path: String, definition_json: String) -> Response {
+pub fn preview_csv_parse(host: &HostRef, path: String, definition_json: String) -> Response {
+    let path = match host.resolve_user_path(&path) {
+        Ok(p) => p,
+        Err(e) => return Response::err(e, Option::<Vec<PreviewResult>>::None),
+    };
     let dyn_def: DynamicCsvDefinition = match serde_json::from_str(&definition_json) {
         Ok(d) => d,
         Err(e) => {

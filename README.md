@@ -6,6 +6,78 @@ Expense Tracker V2 is a desktop application for personal finance management, bui
 
 ![alt text](./src/assets/Overview.png)
 
+## Hosted version (Docker)
+
+The same app can run as a web page served from a container, with your data stored on a mounted volume.
+
+Run the published image:
+
+```bash
+docker run -d --name expense-tracker -p 8080:8080 \
+  -e AUTH_USERNAME=me -e AUTH_PASSWORD='a long passphrase' \
+  -v expense-data:/data \
+  ghcr.io/nikcich/expensetrackerv2:latest
+# open http://localhost:8080
+```
+
+Or with Compose (`cp .env.example .env`, edit the username and password, then `docker compose up -d`). Update with `docker compose pull && docker compose up -d`; your data stays in the volume. To build from source instead, use `docker compose up -d --build` after switching `image:` to `build: .` in `docker-compose.yml`.
+
+Images are published for `linux/amd64` and `linux/arm64`, tagged with each release version and `latest`.
+
+- **Login is required.** The server refuses to start unless `AUTH_USERNAME` and `AUTH_PASSWORD` are set (or you explicitly set `ALLOW_NO_AUTH=true` for a server only you can reach).
+- **Put it behind HTTPS** if it's reachable from the internet (Caddy, nginx, Traefik) and set `COOKIE_SECURE=true`. The server does not terminate TLS itself.
+- **Data** lives in the `/data` volume (`store.json`, automatic backups, uploads). The file format is the same as the desktop app's `store.json`.
+- **Nearby Share** works from the container too (see below), but it needs host networking, so use `docker-compose.nearby-share.yml` on a Linux host.
+- Settings: `PORT`, `DATA_DIR`, `COOKIE_SECURE`, `TRUST_PROXY` (see `AGENTS.md`, "Hosted web version").
+
+### Nearby Share from a container
+
+The hosted server can send to and receive from your other devices, acting as one more device on your network. Open **Data → Nearby Share** in the browser; the server then advertises itself and scans for others for as long as that window is open.
+
+Devices find each other with mDNS, a multicast announcement that only travels on the local network. That has three consequences for containers:
+
+1. **Use host networking.** On Docker's default bridge network the container sits on a private network, so its announcements never reach your LAN and no other device sees it. (Tell-tale sign: the device is named `expense-tracker`, the container's own hostname, instead of your machine's name.) With `network_mode: host` it shares the machine's network and appears under the machine's real name and IP. Use [`docker-compose.nearby-share.yml`](./docker-compose.nearby-share.yml), which does this. The `ports:` mapping goes away, so the web UI listens directly on `PORT` (default 8080); change it if another service on that machine already uses it.
+2. **Linux hosts only.** Docker Desktop on macOS and Windows runs containers in a VM and does not support host networking in this way. Run the desktop app there instead, or use the hosted server without Nearby Share.
+3. **Same subnet.** mDNS does not cross routers or VLANs. Devices on different subnets will not see each other unless your router reflects mDNS (an "mDNS repeater" or "Avahi reflector" setting).
+
+**CasaOS:** import [`casaos/docker-compose.yml`](./casaos/docker-compose.yml), which already uses host networking.
+
+**If a device does not show up**, check from another computer on the same network while Nearby Share is open on the server:
+
+```bash
+# macOS
+dns-sd -B _exptracker._tcp local.
+# Linux (needs avahi-utils)
+avahi-browse -rt _exptracker._tcp
+```
+
+You should see one entry per device that has Nearby Share open. If the server is missing, work down this list:
+
+| What you see | Likely cause |
+|---|---|
+| Nothing from the server, and its name in the app is the container name | Bridge network. Switch to host networking and recreate the container. |
+| Server listed, but its address starts with `172.` | Same: bridge network. |
+| Works from devices on the same subnet but not across subnets | The router is not forwarding mDNS (UDP 5353 multicast). Enable an mDNS reflector. |
+| Server is listed but sending fails or times out | A firewall on the host is blocking the share port. It changes each time Nearby Share opens, so allow inbound TCP from your LAN (for example with `ufw`, allow from `192.168.0.0/16`). |
+| Listed on one device but not the other direction | Check the firewall on the device that cannot see the other (mDNS is UDP 5353). |
+
+For development without Docker: `cd src-tauri && AUTH_USERNAME=me AUTH_PASSWORD=pw DATA_DIR=./data STATIC_DIR=../dist-web cargo run -p expense_server`, then `npm run build:web` (or `npm run dev:web`, which proxies `/api` to port 8080).
+
+## Install
+
+**Desktop app:** download the installer for your platform from the [latest release](https://github.com/nikcich/ExpenseTrackerV2/releases/latest). Installed apps update themselves.
+
+**Self-hosted (web, Docker):** run it on your own server or NAS and use it from any browser. The image is published for `linux/amd64` and `linux/arm64` on [GitHub Container Registry](https://github.com/nikcich/ExpenseTrackerV2/pkgs/container/expensetrackerv2).
+
+```bash
+docker run -d --name expense-tracker -p 8080:8080 \
+  -e AUTH_USERNAME=me -e AUTH_PASSWORD='a long passphrase' \
+  -v expense-data:/data \
+  ghcr.io/nikcich/expensetrackerv2:latest
+```
+
+Compose files, CasaOS, Nearby Share and security notes are in [Hosted version](#hosted-version-docker) below.
+
 ## Features
 
 - **Cross-Platform:** Runs on Windows, macOS, and Linux thanks to the Tauri framework.

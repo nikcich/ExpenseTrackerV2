@@ -6,8 +6,7 @@ use std::collections::HashMap;
 use std::error::Error as StdError;
 use std::sync::Arc;
 use std::time::SystemTime;
-use tauri::Wry;
-use tauri_plugin_store::Store;
+use super::kv::KvStore;
 
 /// All data lives under a single top-level key "store_data":
 /// {
@@ -53,11 +52,11 @@ fn generate_hash_for_new_entry(
 
 /// Helper struct for backend store operations
 pub struct ExpenseStore {
-    store: Arc<Store<Wry>>,
+    store: Arc<dyn KvStore>,
 }
 
 impl ExpenseStore {
-    pub fn new(store: Arc<Store<Wry>>) -> Self {
+    pub fn new(store: Arc<dyn KvStore>) -> Self {
         Self { store }
     }
 

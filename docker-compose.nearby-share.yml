@@ -1,0 +1,29 @@
+# Compose file for Linux hosts (CasaOS, Ubuntu, Pop!_OS, Raspberry Pi OS, Unraid, ...)
+# that want Nearby Share to find other devices on the local network.
+#
+# The container uses the host's network instead of Docker's private bridge, so:
+#   - there is no `ports:` mapping; the web UI listens directly on PORT
+#   - other devices see this server under the host machine's name and real LAN IP
+#   - it only works on Linux (not Docker Desktop on macOS or Windows)
+#   - devices must be on the same subnet (mDNS does not cross routers/VLANs)
+#
+# Usage: cp .env.example .env, edit it, then:
+#   docker compose -f docker-compose.nearby-share.yml up -d
+
+services:
+  expense-tracker:
+    image: ghcr.io/nikcich/expensetrackerv2:latest
+    container_name: expense-tracker
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      AUTH_USERNAME: ${AUTH_USERNAME:?set AUTH_USERNAME in .env}
+      AUTH_PASSWORD: ${AUTH_PASSWORD:?set AUTH_PASSWORD in .env}
+      PORT: ${PORT:-8080}   # change if another service on this machine uses 8080
+      # COOKIE_SECURE: "true"   # when served over HTTPS (e.g. behind Caddy/nginx)
+      # TRUST_PROXY: "true"     # when behind a reverse proxy that sets X-Forwarded-For
+    volumes:
+      - expense-data:/data
+
+volumes:
+  expense-data:

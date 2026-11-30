@@ -5,15 +5,15 @@ use std::fs::File;
 use std::io::Error as IoError;
 use std::io::Write;
 use std::num::ParseFloatError;
-use tauri_app_lib::definition::csv_definition::SHEKEL_TO_DOLLAR_DIVISION;
+use expense_core::definition::csv_definition::SHEKEL_TO_DOLLAR_DIVISION;
 use tempfile::Builder;
 
-use tauri_app_lib::definition::csv_definition::{
+use expense_core::definition::csv_definition::{
     cast_raw_value, Arg, ArgValue, CsvColumnDataType, CsvColumnInfo, CsvColumnRole, CsvDefinition,
     CsvDefinitionKey, CsvParser, CsvValidator, Currency, MockCsvValidator, ParsedValue, INVERSED,
     STANDARD,
 };
-use tauri_app_lib::service::csv_file_service::{
+use expense_core::service::csv_file_service::{
     open_csv_file_and_find_definitions, open_file_from_path,
 };
 

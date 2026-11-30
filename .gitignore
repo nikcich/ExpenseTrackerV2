@@ -25,3 +25,5 @@ dist-demo
 *.sw?
 
 target/**
+dist-web
+.env

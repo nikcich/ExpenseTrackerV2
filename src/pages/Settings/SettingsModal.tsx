@@ -327,6 +327,13 @@ export function SettingsModal() {
                     )}
                   </Row>
                   {installError && <Row label={<span className={styles.error}>Install failed</span>} description={installError} />}
+                  {service.signOut && (
+                    <Row label="Signed in" description="Sign out of this browser. Your data stays on the server.">
+                      <Button size="xs" variant="outline" onClick={() => void service.signOut?.()}>
+                        Sign out
+                      </Button>
+                    </Row>
+                  )}
                 </Group>
               </>
             )}

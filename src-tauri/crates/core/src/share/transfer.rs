@@ -2,12 +2,11 @@ use super::merge;
 use super::protocol::TransferSummary;
 use crate::api::events::notify_store_changed;
 use crate::api::store::{ExportPayload, EXPORT_VERSION};
-use crate::store::app_store::ExpenseStore;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
-use tauri::{AppHandle, Manager};
+use crate::host::HostRef;
 
 pub const CHUNK_BYTES: usize = 256 * 1024;
 pub const MAX_PAYLOAD_BYTES: u64 = 512 * 1024 * 1024;
@@ -74,8 +73,8 @@ pub struct SavedFile {
     pub path: String,
 }
 
-pub fn build_outgoing(app: &AppHandle) -> Result<Outgoing, String> {
-    let data = merge::strip_local(&app.state::<ExpenseStore>().get_all_store_data());
+pub fn build_outgoing(app: &HostRef) -> Result<Outgoing, String> {
+    let data = merge::strip_local(&app.store().get_all_store_data());
     let summary_without_size = summarize(&data);
     let bytes = serde_json::to_vec(&ExportPayload {
         version: EXPORT_VERSION,
@@ -135,12 +134,12 @@ pub fn parse_incoming(bytes: &[u8]) -> Result<ExportPayload, String> {
 }
 
 pub fn apply(
-    app: &AppHandle,
+    app: &HostRef,
     incoming: &Value,
     decision: ReceiveDecision,
     from_name: &str,
 ) -> Result<Applied, String> {
-    let current = app.state::<ExpenseStore>().get_all_store_data();
+    let current = app.store().get_all_store_data();
     let reason = match decision {
         ReceiveDecision::Replace => BackupReason::Replace,
         _ => BackupReason::Merge,
@@ -191,12 +190,13 @@ fn unique_path(dir: &Path, stem: &str) -> PathBuf {
         .expect("an unused file name exists")
 }
 
-pub fn save_to_file(app: &AppHandle, payload: &ExportPayload, from_name: &str) -> Result<SavedFile, String> {
-    let dir = app
-        .path()
-        .download_dir()
-        .or_else(|_| app.path().app_data_dir())
-        .map_err(|e| format!("Couldn't find a folder to save to: {e}"))?;
+pub fn save_to_file(app: &HostRef, payload: &ExportPayload, from_name: &str) -> Result<SavedFile, String> {
+    let dir = match app.download_dir() {
+        Some(dir) => dir,
+        None => app
+            .app_data_dir()
+            .map_err(|e| format!("Couldn't find a folder to save to: {e}"))?,
+    };
     std::fs::create_dir_all(&dir).map_err(|e| format!("Couldn't open {}: {e}", dir.display()))?;
 
     let stem = format!(
@@ -228,7 +228,7 @@ pub fn save_to_file(app: &AppHandle, payload: &ExportPayload, from_name: &str) -
     })
 }
 
-pub fn restore_backup(app: &AppHandle, path: &str) -> Result<(), String> {
+pub fn restore_backup(app: &HostRef, path: &str) -> Result<(), String> {
     let requested = Path::new(path)
         .canonicalize()
         .map_err(|_| "That backup no longer exists".to_string())?;
@@ -241,18 +241,18 @@ pub fn restore_backup(app: &AppHandle, path: &str) -> Result<(), String> {
 
     let bytes = std::fs::read(&requested).map_err(|e| e.to_string())?;
     let payload = parse_incoming(&bytes)?;
-    let current = app.state::<ExpenseStore>().get_all_store_data();
+    let current = app.store().get_all_store_data();
     write_backup(app, &current, BackupReason::Restore, None)?;
     let next = merge::replace(&current, &payload.data);
     commit(app, &current, &next)
 }
 
-pub fn backup_current(app: &AppHandle, reason: BackupReason) -> Result<String, String> {
-    let current = app.state::<ExpenseStore>().get_all_store_data();
+pub fn backup_current(app: &HostRef, reason: BackupReason) -> Result<String, String> {
+    let current = app.store().get_all_store_data();
     write_backup(app, &current, reason, None).map(|p| p.to_string_lossy().into_owned())
 }
 
-pub fn list_backups(app: &AppHandle) -> Result<Vec<BackupEntry>, String> {
+pub fn list_backups(app: &HostRef) -> Result<Vec<BackupEntry>, String> {
     let mut files = backup_files(&backup_dir(app)?);
     files.reverse();
     Ok(files
@@ -276,8 +276,8 @@ pub fn list_backups(app: &AppHandle) -> Result<Vec<BackupEntry>, String> {
         .collect())
 }
 
-fn commit(app: &AppHandle, current: &Value, next: &Value) -> Result<(), String> {
-    app.state::<ExpenseStore>()
+fn commit(app: &HostRef, current: &Value, next: &Value) -> Result<(), String> {
+    app.store()
         .replace_all_store_data(next)
         .map_err(|e| format!("Could not save data: {e}"))?;
 
@@ -287,23 +287,19 @@ fn commit(app: &AppHandle, current: &Value, next: &Value) -> Result<(), String> 
         .flat_map(|o| o.keys())
         .collect();
     for key in keys {
-        notify_store_changed(app, key);
+        notify_store_changed(&**app, key);
     }
     Ok(())
 }
 
-fn backup_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    let dir = app
-        .path()
-        .app_data_dir()
-        .map_err(|e| e.to_string())?
-        .join(BACKUP_DIR);
+fn backup_dir(app: &HostRef) -> Result<PathBuf, String> {
+    let dir = app.app_data_dir()?.join(BACKUP_DIR);
     std::fs::create_dir_all(&dir).map_err(|e| format!("Could not create backup folder: {e}"))?;
     Ok(dir)
 }
 
 fn write_backup(
-    app: &AppHandle,
+    app: &HostRef,
     current: &Value,
     reason: BackupReason,
     from_name: Option<&str>,

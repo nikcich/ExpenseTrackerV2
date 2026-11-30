@@ -1,0 +1,22 @@
+services:
+  expense-tracker:
+    image: ghcr.io/nikcich/expensetrackerv2:latest
+    # To build from source instead, comment out `image` and use:
+    # build: .
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      AUTH_USERNAME: ${AUTH_USERNAME:?set AUTH_USERNAME in .env}
+      AUTH_PASSWORD: ${AUTH_PASSWORD:?set AUTH_PASSWORD in .env}
+      # COOKIE_SECURE: "true"   # when served over HTTPS (e.g. behind Caddy/nginx)
+      # TRUST_PROXY: "true"     # when behind a reverse proxy that sets X-Forwarded-For
+    volumes:
+      - expense-data:/data
+
+    # Nearby Share (finding other devices) does not work from this file: on
+    # Docker's default bridge network, mDNS announcements never reach your LAN.
+    # On a Linux host, use docker-compose.nearby-share.yml instead.
+
+volumes:
+  expense-data:
