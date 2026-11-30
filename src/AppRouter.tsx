@@ -15,7 +15,7 @@ import { Charts } from "./pages/Charts/Charts";
 import { ChartDetail } from "./pages/Charts/ChartDetail";
 import { Overlays } from "./Overlays";
 import { Toaster } from "./components/ui/toaster";
-import { IncomingShareOffers } from "@/components/LocalShare/IncomingShareOffers";
+import { ShareNotifications } from "@/components/LocalShare/ShareNotifications";
 import { ErrorBoundary } from "react-error-boundary";
 import { Forecast } from "./pages/Forecast/Forecast";
 import { Overview } from "./pages/Overview/Overview";
@@ -96,7 +96,7 @@ export function AppRouter() {
   const Router = __DEMO_USE_HASH_ROUTER__ ? HashRouter : BrowserRouter;
   return (
     <ExpenseTrackerServiceProvider>
-      <IncomingShareOffers />
+      <ShareNotifications />
       <Router>
         <Routes>
           <Route

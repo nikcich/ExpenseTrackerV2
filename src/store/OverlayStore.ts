@@ -11,6 +11,7 @@ export enum Overlay {
   FilterModal = "FilterModal",
   SearchModal = "SearchModal",
   AutoCategorizeModal = "AutoCategorizeModal",
+  NearbyShareModal = "NearbyShareModal",
 }
 
 type OverlayStore = {

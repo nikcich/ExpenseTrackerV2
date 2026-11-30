@@ -12,6 +12,7 @@ import type {
   ImportAllDataResponse,
   OpenFileDialogOptions,
   SaveFileDialogOptions,
+  ShareBackup,
   ShareDecision,
   ShareEvent,
   SharePeer,
@@ -208,6 +209,10 @@ export class TauriService implements ExpenseTrackerService {
 
   async restoreShareBackup(path: string): Promise<Response<null>> {
     return await invoke<Response<null>>(API.ShareRestoreBackup, { path });
+  }
+
+  async listShareBackups(): Promise<Response<ShareBackup[]>> {
+    return await invoke<Response<ShareBackup[]>>(API.ShareListBackups);
   }
 
   onShareEvent(callback: (event: ShareEvent) => void): Unsubscribe {

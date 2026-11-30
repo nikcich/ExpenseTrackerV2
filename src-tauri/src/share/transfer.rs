@@ -3,7 +3,7 @@ use super::protocol::TransferSummary;
 use crate::api::events::notify_store_changed;
 use crate::api::store::{ExportPayload, EXPORT_VERSION};
 use crate::store::app_store::ExpenseStore;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -26,6 +26,40 @@ pub enum ReceiveDecision {
 pub struct Outgoing {
     pub bytes: Vec<u8>,
     pub summary: TransferSummary,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug)]
+#[serde(rename_all = "camelCase")]
+pub enum BackupReason {
+    Merge,
+    Replace,
+    Restore,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct BackupMeta {
+    reason: BackupReason,
+    from_name: Option<String>,
+    created_at: String,
+}
+
+#[derive(Serialize, Deserialize)]
+struct BackupFile {
+    version: u32,
+    data: Value,
+    #[serde(default)]
+    meta: Option<BackupMeta>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BackupEntry {
+    path: String,
+    created_at: Option<String>,
+    reason: Option<BackupReason>,
+    from_name: Option<String>,
+    expenses: usize,
 }
 
 pub struct Applied {
@@ -93,10 +127,18 @@ pub fn parse_incoming(bytes: &[u8]) -> Result<ExportPayload, String> {
     Ok(payload)
 }
 
-pub fn apply(app: &AppHandle, incoming: &Value, decision: ReceiveDecision) -> Result<Applied, String> {
-    let store = app.state::<ExpenseStore>();
-    let current = store.get_all_store_data();
-    let backup_path = write_backup(app, &current)?;
+pub fn apply(
+    app: &AppHandle,
+    incoming: &Value,
+    decision: ReceiveDecision,
+    from_name: &str,
+) -> Result<Applied, String> {
+    let current = app.state::<ExpenseStore>().get_all_store_data();
+    let reason = match decision {
+        ReceiveDecision::Replace => BackupReason::Replace,
+        _ => BackupReason::Merge,
+    };
+    let backup_path = write_backup(app, &current, reason, Some(from_name))?;
 
     let (next, message) = match decision {
         ReceiveDecision::Merge => {
@@ -132,8 +174,33 @@ pub fn restore_backup(app: &AppHandle, path: &str) -> Result<(), String> {
     let bytes = std::fs::read(&requested).map_err(|e| e.to_string())?;
     let payload = parse_incoming(&bytes)?;
     let current = app.state::<ExpenseStore>().get_all_store_data();
+    write_backup(app, &current, BackupReason::Restore, None)?;
     let next = merge::replace(&current, &payload.data);
     commit(app, &current, &next)
+}
+
+pub fn list_backups(app: &AppHandle) -> Result<Vec<BackupEntry>, String> {
+    let mut files = backup_files(&backup_dir(app)?);
+    files.reverse();
+    Ok(files
+        .into_iter()
+        .filter_map(|path| {
+            let file: BackupFile = serde_json::from_slice(&std::fs::read(&path).ok()?).ok()?;
+            let expenses = file
+                .data
+                .get("expenses")
+                .and_then(Value::as_object)
+                .map_or(0, |e| e.len());
+            let meta = file.meta;
+            Some(BackupEntry {
+                path: path.to_string_lossy().into_owned(),
+                created_at: meta.as_ref().map(|m| m.created_at.clone()),
+                reason: meta.as_ref().map(|m| m.reason),
+                from_name: meta.and_then(|m| m.from_name),
+                expenses,
+            })
+        })
+        .collect())
 }
 
 fn commit(app: &AppHandle, current: &Value, next: &Value) -> Result<(), String> {
@@ -162,13 +229,23 @@ fn backup_dir(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(dir)
 }
 
-fn write_backup(app: &AppHandle, current: &Value) -> Result<PathBuf, String> {
+fn write_backup(
+    app: &AppHandle,
+    current: &Value,
+    reason: BackupReason,
+    from_name: Option<&str>,
+) -> Result<PathBuf, String> {
     let dir = backup_dir(app)?;
-    let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S-%3f");
-    let path = dir.join(format!("before-share-{stamp}.json"));
-    let bytes = serde_json::to_vec(&ExportPayload {
+    let now = chrono::Local::now();
+    let path = dir.join(format!("before-share-{}.json", now.format("%Y%m%d-%H%M%S-%3f")));
+    let bytes = serde_json::to_vec(&BackupFile {
         version: EXPORT_VERSION,
         data: current.clone(),
+        meta: Some(BackupMeta {
+            reason,
+            from_name: from_name.map(str::to_string),
+            created_at: now.to_rfc3339(),
+        }),
     })
     .map_err(|e| e.to_string())?;
     std::fs::write(&path, bytes).map_err(|e| format!("Could not write backup: {e}"))?;
@@ -176,8 +253,8 @@ fn write_backup(app: &AppHandle, current: &Value) -> Result<PathBuf, String> {
     Ok(path)
 }
 
-fn prune_backups(dir: &Path) {
-    let Ok(entries) = std::fs::read_dir(dir) else { return };
+fn backup_files(dir: &Path) -> Vec<PathBuf> {
+    let Ok(entries) = std::fs::read_dir(dir) else { return Vec::new() };
     let mut files: Vec<PathBuf> = entries
         .filter_map(|e| e.ok().map(|e| e.path()))
         .filter(|p| {
@@ -187,6 +264,11 @@ fn prune_backups(dir: &Path) {
         })
         .collect();
     files.sort();
+    files
+}
+
+fn prune_backups(dir: &Path) {
+    let files = backup_files(dir);
     let excess = files.len().saturating_sub(BACKUPS_TO_KEEP);
     for old in files.into_iter().take(excess) {
         let _ = std::fs::remove_file(old);

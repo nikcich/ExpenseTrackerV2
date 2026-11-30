@@ -1,6 +1,7 @@
 import { BehaviorSubject } from "rxjs";
 import { KnownStoreKeys, type Expense, type PreviewResult, type Response } from "@/types/types";
 import { createMockData } from "@/types/mockExpenses";
+import { MockShareSimulator } from "./MockShareSimulator";
 import type {
   CsvParseResponse,
   ExpenseTrackerService,
@@ -8,6 +9,7 @@ import type {
   ImportAllDataResponse,
   OpenFileDialogOptions,
   SaveFileDialogOptions,
+  ShareBackup,
   ShareDecision,
   ShareEvent,
   SharePeer,
@@ -29,8 +31,6 @@ const error = <T>(header: string, status = 500): Response<T> => ({
   message: null,
 });
 
-const SHARE_UNAVAILABLE = "Nearby share isn't available in mock mode";
-
 const downloadBlob =(blob: Blob, path: string) => {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -45,6 +45,16 @@ const downloadBlob =(blob: Blob, path: string) => {
 export class MockService implements ExpenseTrackerService {
   private store: Record<string, unknown> = createMockData();
   private changed$ = new BehaviorSubject<string | null>(null);
+  private share = new MockShareSimulator(
+    () => this.store,
+    (next) => this.replaceStore(next),
+  );
+
+  private replaceStore(next: Record<string, unknown>) {
+    const keys = new Set([...Object.keys(this.store), ...Object.keys(next)]);
+    this.store = next;
+    keys.forEach((key) => this.changed$.next(key));
+  }
 
   private expensesMap(): Record<string, Expense> {
     return this.store[KnownStoreKeys.Expenses] as Record<string, Expense>;
@@ -189,38 +199,42 @@ export class MockService implements ExpenseTrackerService {
   }
 
   async startShareReceiving(): Promise<Response<ShareReceiveInfo>> {
-    return error(SHARE_UNAVAILABLE, 501);
+    return this.share.startReceiving();
   }
 
   async stopShareReceiving(): Promise<Response<null>> {
-    return ok(null);
+    return this.share.stopReceiving();
   }
 
   async startShareDiscovery(): Promise<Response<null>> {
-    return error(SHARE_UNAVAILABLE, 501);
+    return this.share.startDiscovery();
   }
 
   async stopShareDiscovery(): Promise<Response<null>> {
-    return ok(null);
+    return this.share.stopDiscovery();
   }
 
-  async sendShareData(_peer: SharePeer, _code: string): Promise<Response<ShareSendResult>> {
-    return error(SHARE_UNAVAILABLE, 501);
+  async sendShareData(peer: SharePeer, _code: string): Promise<Response<ShareSendResult>> {
+    return this.share.sendData(peer);
   }
 
-  async testShareConnection(_peer: SharePeer, _code: string): Promise<Response<ShareSendResult>> {
-    return error(SHARE_UNAVAILABLE, 501);
+  async testShareConnection(peer: SharePeer, _code: string): Promise<Response<ShareSendResult>> {
+    return this.share.testConnection(peer);
   }
 
-  async respondShareOffer(_offerId: string, _decision: ShareDecision): Promise<Response<null>> {
-    return error(SHARE_UNAVAILABLE, 501);
+  async respondShareOffer(offerId: string, decision: ShareDecision): Promise<Response<null>> {
+    return this.share.respond(offerId, decision);
   }
 
-  async restoreShareBackup(_path: string): Promise<Response<null>> {
-    return error(SHARE_UNAVAILABLE, 501);
+  async restoreShareBackup(path: string): Promise<Response<null>> {
+    return this.share.restore(path);
   }
 
-  onShareEvent(_callback: (event: ShareEvent) => void): Unsubscribe {
-    return () => {};
+  async listShareBackups(): Promise<Response<ShareBackup[]>> {
+    return this.share.listBackups();
+  }
+
+  onShareEvent(callback: (event: ShareEvent) => void): Unsubscribe {
+    return this.share.onEvent(callback);
   }
 }

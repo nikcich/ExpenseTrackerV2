@@ -68,6 +68,14 @@ export type ShareTransferSummary = {
 
 export type ShareDecision = "decline" | "merge" | "replace";
 
+export type ShareBackup = {
+  path: string;
+  createdAt: string | null;
+  reason: "merge" | "replace" | "restore" | null;
+  fromName: string | null;
+  expenses: number;
+};
+
 export type ShareEvent =
   | { type: "peerFound"; peer: SharePeer }
   | { type: "peerLost"; id: string }
@@ -76,6 +84,7 @@ export type ShareEvent =
   | { type: "applied"; offerId: string; fromName: string; message: string; backupPath: string }
   | { type: "transferFailed"; offerId: string; fromName: string; reason: string }
   | { type: "pinged"; fromName: string }
+  | { type: "backupsChanged" }
   | { type: "receiveStopped"; reason: string };
 
 export interface ExpenseTrackerService {
@@ -130,5 +139,6 @@ export interface ExpenseTrackerService {
   testShareConnection(peer: SharePeer, code: string): Promise<Response<ShareSendResult>>;
   respondShareOffer(offerId: string, decision: ShareDecision): Promise<Response<null>>;
   restoreShareBackup(path: string): Promise<Response<null>>;
+  listShareBackups(): Promise<Response<ShareBackup[]>>;
   onShareEvent(callback: (event: ShareEvent) => void): Unsubscribe;
 }

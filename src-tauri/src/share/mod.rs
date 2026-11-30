@@ -65,6 +65,7 @@ enum ShareEvent {
     TransferFailed { offer_id: String, from_name: String, reason: String },
     #[serde(rename_all = "camelCase")]
     Pinged { from_name: String },
+    BackupsChanged,
     ReceiveStopped { reason: String },
 }
 
@@ -283,9 +284,20 @@ pub async fn share_test_connection(peer: SharePeer, code: String) -> Response {
 }
 
 #[tauri::command]
+pub fn share_list_backups(app: AppHandle) -> Response {
+    match transfer::list_backups(&app) {
+        Ok(backups) => Response::ok("Backups".to_string(), backups),
+        Err(e) => Response::err(e, Option::<()>::None),
+    }
+}
+
+#[tauri::command]
 pub fn share_restore_backup(app: AppHandle, path: String) -> Response {
     match transfer::restore_backup(&app, &path) {
-        Ok(()) => Response::ok("Restored previous data".to_string(), Option::<()>::None),
+        Ok(()) => {
+            emit(&app, ShareEvent::BackupsChanged);
+            Response::ok("Restored previous data".to_string(), Option::<()>::None)
+        }
         Err(e) => Response::err(e, Option::<()>::None),
     }
 }
@@ -393,24 +405,27 @@ async fn accept_loop(app: AppHandle, listener: TcpListener, code: String, my_nam
     let mut wrong_codes = 0;
     loop {
         let Ok((stream, _)) = listener.accept().await else { continue };
-        match handle_connection(&app, stream, &code, &my_name).await {
-            Err(HandshakeError::WrongCode) => {
-                wrong_codes += 1;
-                if wrong_codes >= MAX_WRONG_CODES {
-                    emit(
-                        &app,
-                        ShareEvent::ReceiveStopped {
-                            reason: "Too many wrong pairing codes — receiving was turned off".to_string(),
-                        },
-                    );
-                    let app_handle = app.clone();
-                    tauri::async_runtime::spawn(async move {
-                        stop_receive_session(&app_handle.state::<ShareState>());
-                    });
-                    return;
-                }
+        let connection = tauri::async_runtime::spawn({
+            let app = app.clone();
+            let code = code.clone();
+            let my_name = my_name.clone();
+            async move { handle_connection(&app, stream, &code, &my_name).await }
+        });
+        if let Ok(Err(HandshakeError::WrongCode)) = connection.await {
+            wrong_codes += 1;
+            if wrong_codes >= MAX_WRONG_CODES {
+                emit(
+                    &app,
+                    ShareEvent::ReceiveStopped {
+                        reason: "Too many wrong pairing codes — receiving was turned off".to_string(),
+                    },
+                );
+                let app_handle = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    stop_receive_session(&app_handle.state::<ShareState>());
+                });
+                return;
             }
-            Err(HandshakeError::Other(_)) | Ok(()) => {}
         }
     }
 }
@@ -472,7 +487,7 @@ async fn handle_connection(
 
     let outcome = match receive_payload(&mut paired.channel).await {
         Ok(bytes) => transfer::parse_incoming(&bytes)
-            .and_then(|payload| transfer::apply(app, &payload.data, decision)),
+            .and_then(|payload| transfer::apply(app, &payload.data, decision, &paired.peer_name)),
         Err(e) => Err(e),
     };
 

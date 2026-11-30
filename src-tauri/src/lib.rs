@@ -68,6 +68,7 @@ pub fn run() {
             share::share_send_data,
             share::share_test_connection,
             share::share_restore_backup,
+            share::share_list_backups,
             share::share_respond_offer,
         ])
         .run(tauri::generate_context!())
