@@ -4,13 +4,11 @@ services:
     image: ghcr.io/nikcich/expensetrackerv2:dev-163d23d
     container_name: expense-tracker
     restart: unless-stopped
-    ports:
-      - target: 8080
-        published: "8080"
-        protocol: tcp
+    network_mode: host
     environment:
       - AUTH_USERNAME=
       - AUTH_PASSWORD=
+      - PORT=8080
     volumes:
       - expense-data:/data
     x-casaos:
@@ -21,6 +19,9 @@ services:
         - container: AUTH_PASSWORD
           description:
             en_us: Password you will sign in with (required). Pick a long one; the app will not start without it.
+        - container: PORT
+          description:
+            en_us: Port for the web UI. Uses the host network so Nearby Share can find other devices; change it if 8080 is already taken on this machine.
       ports:
         - container: "8080"
           description:
