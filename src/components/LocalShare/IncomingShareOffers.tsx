@@ -83,7 +83,7 @@ export const IncomingShareOffers = () => {
             toaster.create({
               title: `Connection test from ${event.fromName}`,
               description: "Pairing worked. No data was sent.",
-              type: "info",
+              type: "success",
             });
             break;
           case "receiveStopped":
