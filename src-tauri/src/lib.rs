@@ -56,6 +56,7 @@ pub fn run() {
             api::csv_opener::add_expense_manual,
             api::csv_opener::remove_expense,
             api::csv_opener::remove_bulk_expenses,
+            api::csv_opener::restore_expenses,
             api::csv_opener::save_csv_to_path,
             api::csv_opener::save_binary_to_path,
             api::csv_opener::read_text_file,

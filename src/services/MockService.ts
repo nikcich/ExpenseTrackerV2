@@ -120,6 +120,19 @@ export class MockService implements ExpenseTrackerService {
     return ok(null);
   }
 
+  async restoreExpenses(expenses: Expense[]): Promise<Response<number>> {
+    const map = { ...this.expensesMap() };
+    let restored = 0;
+    for (const expense of expenses) {
+      if (!expense.id || expense.id in map) continue;
+      map[expense.id] = expense;
+      restored++;
+    }
+    this.store[KnownStoreKeys.Expenses] = map;
+    this.changed$.next(KnownStoreKeys.Expenses);
+    return ok(restored);
+  }
+
   async openCsvFromPath(
     _file: string,
     _customDefinitionsJson?: string | null,

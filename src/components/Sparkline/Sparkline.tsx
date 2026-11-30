@@ -20,6 +20,8 @@ export type SparklineProps = {
   yMax?: number;
   emptyText?: string;
   className?: string;
+  onSelect?: (index: number) => void;
+  formatValue?: (value: number) => string;
 };
 
 export function Sparkline({
@@ -41,6 +43,8 @@ export function Sparkline({
   yMax,
   emptyText = "No data",
   className,
+  onSelect,
+  formatValue,
 }: SparklineProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const measureRef = useRef<SVGSVGElement>(null);
@@ -262,6 +266,25 @@ export function Sparkline({
                 r={r}
                 fill={c}
               />
+            );
+          })}
+        {onSelect &&
+          data.map((d, i) => {
+            const left = i === 0 ? 0 : (xScale(i - 1) + xScale(i)) / 2;
+            const right = i === data.length - 1 ? width : (xScale(i) + xScale(i + 1)) / 2;
+            return (
+              <rect
+                key={`hit-${i}`}
+                x={left}
+                y={0}
+                width={Math.max(0, right - left)}
+                height={height}
+                fill="transparent"
+                style={{ cursor: "pointer" }}
+                onClick={() => onSelect(i)}
+              >
+                <title>{formatValue ? `${d.label}: ${formatValue(d.value)}` : d.label}</title>
+              </rect>
             );
           })}
         {data.map((d, i) =>

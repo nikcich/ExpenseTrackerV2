@@ -207,7 +207,14 @@ export function useBalanceSnapshots() {
     setValue(next);
   }, [value, setValue]);
 
-  return { snapshots, addSnapshot, updateSnapshot, removeSnapshot };
+  const removeSnapshots = useCallback((ids: string[]) => {
+    if (!value) return;
+    const next = { ...value };
+    for (const id of ids) delete next[id];
+    setValue(next);
+  }, [value, setValue]);
+
+  return { snapshots, addSnapshot, updateSnapshot, removeSnapshot, removeSnapshots };
 }
 
 export function useForecastConfig() {

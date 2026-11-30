@@ -69,6 +69,10 @@ export class TauriService implements ExpenseTrackerService {
     return await invoke<Response<null>>(API.RemoveBulkExpenses, { hashes });
   }
 
+  async restoreExpenses(expenses: Expense[]): Promise<Response<number>> {
+    return await invoke<Response<number>>(API.RestoreExpenses, { expenses });
+  }
+
   async openCsvFromPath(
     file: string,
     customDefinitionsJson?: string | null,

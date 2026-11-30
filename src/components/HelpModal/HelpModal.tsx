@@ -1,5 +1,5 @@
-import { Text } from "@chakra-ui/react";
 import { GenericModal } from "../GenericModal/GenericModal";
+import { ModalHeader } from "../GenericModal/ModalHeader";
 import { Overlay } from "@/store/OverlayStore";
 import styles from "./HelpModal.module.scss";
 
@@ -10,9 +10,7 @@ const K = ({ children }: { children: React.ReactNode }) => (
 export const HelpModal = () => {
   return (
     <GenericModal overlay={Overlay.HelpModal}>
-      <Text fontSize="lg" mb={2}>
-        Keyboard Shortcuts
-      </Text>
+      <ModalHeader title="Keyboard shortcuts" />
 
       <div className={styles.sectionTitle}>Navigation</div>
       <table className={styles.table}>

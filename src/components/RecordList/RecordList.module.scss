@@ -1,0 +1,264 @@
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  text-align: left;
+}
+
+.sectionHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.sectionHeading {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.sectionTitle {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--fg-default);
+}
+
+.sectionDescription {
+  font-size: 0.8rem;
+  color: var(--fg-subtle);
+  line-height: 1.4;
+}
+
+.addBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-shrink: 0;
+  padding: 0.3rem 0.6rem;
+  border-radius: 0.5rem;
+  border: none;
+  background: transparent;
+  color: var(--accent-primary);
+  font-size: 0.85rem;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--accent-primary-muted);
+  }
+}
+
+.empty {
+  font-size: 0.85rem;
+  color: var(--fg-subtle);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  border-radius: 0.75rem;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-color);
+  overflow: hidden;
+}
+
+.row + .row {
+  border-top: 1px solid var(--border-color);
+}
+
+.rowOpen {
+  background: var(--bg-elevated);
+}
+
+.rowHeader {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  width: 100%;
+  padding: 0.75rem 1.25rem;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    background: var(--bg-sunken);
+  }
+
+  &:disabled {
+    cursor: default;
+  }
+}
+
+.rowTitle {
+  flex-shrink: 0;
+  min-width: 8rem;
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: var(--fg-default);
+}
+
+.rowSummary {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.85rem;
+  color: var(--fg-subtle);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowTrailing {
+  flex-shrink: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--fg-default);
+  font-variant-numeric: tabular-nums;
+}
+
+.chevron {
+  flex-shrink: 0;
+  color: var(--fg-subtle);
+  transition: transform 0.15s ease;
+}
+
+.chevronOpen {
+  transform: rotate(90deg);
+}
+
+.rowBody {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 0.25rem 1.25rem 1rem;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 0.85rem 1rem;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.fieldWide {
+  grid-column: 1 / -1;
+}
+
+.fieldLabel {
+  font-size: 0.65rem;
+  color: var(--fg-subtle);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.fieldHint {
+  font-size: 0.72rem;
+  color: var(--fg-subtle);
+  line-height: 1.35;
+}
+
+.input {
+  padding: 0.4rem 0.55rem;
+  border-radius: 0.4rem;
+  border: 1px solid var(--border-color);
+  background: var(--bg-sunken);
+  color: var(--fg-default);
+  font-size: 0.85rem;
+  outline: none;
+  width: 100%;
+  font-family: inherit;
+  box-sizing: border-box;
+  height: 2rem;
+
+  &:focus {
+    border-color: var(--accent-primary);
+  }
+
+  &::placeholder {
+    color: var(--fg-subtle);
+  }
+}
+
+.fieldError .input {
+  border-color: var(--fg-error);
+}
+
+.fieldError .fieldHint {
+  color: var(--fg-error);
+}
+
+.actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+}
+
+.actionsRight {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.deleteBtn,
+.deleteConfirm,
+.cancelBtn,
+.saveBtn {
+  padding: 0.35rem 0.8rem;
+  border-radius: 0.5rem;
+  font-size: 0.8rem;
+  cursor: pointer;
+  border: 1px solid transparent;
+  background: transparent;
+}
+
+.deleteBtn {
+  color: var(--fg-error);
+
+  &:hover {
+    background: var(--error-muted);
+  }
+}
+
+.deleteConfirm {
+  color: var(--chakra-colors-fg-inverted);
+  background: var(--fg-error);
+}
+
+.deleteBlocked {
+  font-size: 0.75rem;
+  color: var(--fg-subtle);
+}
+
+.cancelBtn {
+  color: var(--fg-muted);
+
+  &:hover {
+    background: var(--bg-sunken);
+    color: var(--fg-default);
+  }
+}
+
+.saveBtn {
+  color: var(--accent-primary);
+  border-color: var(--accent-primary);
+
+  &:hover:not(:disabled) {
+    background: var(--accent-primary);
+    color: var(--chakra-colors-fg-inverted);
+  }
+
+  &:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+}

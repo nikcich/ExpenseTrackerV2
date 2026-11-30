@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { Spinner } from "@chakra-ui/react";
-import { FiChevronRight, FiDownload, FiMonitor, FiShare2, FiX } from "react-icons/fi";
+import { FiChevronRight, FiDownload, FiMonitor, FiShare2 } from "react-icons/fi";
 import { GenericModal } from "@/components/GenericModal/GenericModal";
-import { closeAllOverlays, Overlay } from "@/store/OverlayStore";
+import { ModalHeader } from "@/components/GenericModal/ModalHeader";
+import { Overlay } from "@/store/OverlayStore";
 import { useExpenseTrackerService } from "@/services/ServiceProvider";
 import type {
   ShareDecision,
@@ -125,17 +126,11 @@ const NearbyShareContent = () => {
 
   return (
     <div className={styles.modal}>
-      <div className={styles.modalHeader}>
-        <span className={styles.modalTitle}>
-          <FiShare2 /> Nearby Share
-        </span>
-        <button className={styles.iconBtn} onClick={closeAllOverlays} aria-label="Close Nearby Share">
-          <FiX />
-        </button>
-      </div>
-      <span className={styles.hint}>
-        Open Nearby Share on both devices. They need to be on the same Wi-Fi.
-      </span>
+      <ModalHeader
+        icon={<FiShare2 />}
+        title="Nearby Share"
+        description="Open Nearby Share on both devices. They need to be on the same Wi-Fi."
+      />
 
       {offers.map((offer) => (
         <IncomingOffer key={offer.offerId} offer={offer} onRespond={respond} />

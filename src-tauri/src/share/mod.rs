@@ -83,6 +83,12 @@ struct SendResult {
     message: String,
 }
 
+pub fn backup_before_import(app: &AppHandle) -> Result<String, String> {
+    let path = transfer::backup_current(app, transfer::BackupReason::Import)?;
+    emit(app, ShareEvent::BackupsChanged);
+    Ok(path)
+}
+
 fn emit(app: &AppHandle, event: ShareEvent) {
     let _ = app.emit(SHARE_EVENT, event);
 }

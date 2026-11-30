@@ -1,5 +1,6 @@
 import { closeAllOverlays, Overlay, useActiveOverlay } from "@/store/OverlayStore";
 import { GenericModal } from "../GenericModal/GenericModal";
+import { ModalHeader } from "../GenericModal/ModalHeader";
 import { Button } from "@chakra-ui/react";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -16,36 +17,39 @@ import { setFilterRules, useFilterRules } from "@/store/FilterStore";
 import { useNavFilter, clearNavFilter } from "@/store/NavFilterStore";
 import { useAllTagsOptions, useAllGroups } from "@/utils/tags";
 import { useExpensesStore } from "@/store/store";
-import { FiPlus, FiTrash2 } from "react-icons/fi";
+import { FiMinus, FiPlus } from "react-icons/fi";
+import { MultiSelectInput } from "../ExpenseForm/MultiSelectInput";
 import styles from "./FilterModal.module.scss";
 
 let ruleCounter = 0;
 const newRuleId = () => `rule_${++ruleCounter}`;
 
-const needsValue = (op: FilterOperatorDef | undefined) =>
-  !!op && !["empty", "notEmpty"].includes(op.id);
+const FIELD_ORDER: FilterField[] = ["description", "amount", "date", "tags", "group", "type", "text"];
+const FIELD_LABELS: Partial<Record<FilterField, string>> = { text: "Any text" };
 
-function makeDefaultRule(): FilterRule {
-  return {
-    id: newRuleId(),
-    conjunction: "AND",
-    negate: false,
-    field: "amount",
-    operator: "eq",
-    value: "",
-  };
+const needsValue = (op: FilterOperatorDef | undefined) => !!op && !["empty", "notEmpty"].includes(op.id);
+
+const isComplete = (rule: FilterRule): boolean => {
+  const op = getOperatorDef(rule.field, rule.operator);
+  if (!needsValue(op)) return true;
+  if (Array.isArray(rule.value)) return rule.value.length > 0;
+  return String(rule.value).trim() !== "";
+};
+
+type Match = "AND" | "OR" | "MIXED";
+
+const matchModeOf = (rules: FilterRule[]): Match => {
+  const conjunctions = new Set(rules.slice(1).map((r) => r.conjunction));
+  if (conjunctions.size > 1) return "MIXED";
+  return conjunctions.has("OR") ? "OR" : "AND";
+};
+
+function makeDefaultRule(conjunction: "AND" | "OR" = "AND"): FilterRule {
+  return { id: newRuleId(), conjunction, negate: false, field: "description", operator: "contains", value: "" };
 }
 
-const fieldOptions = (field: FilterField, allGroups: string[]) => {
-  switch (field) {
-    case "group":
-      return allGroups;
-    case "type":
-      return TYPE_OPTIONS_LIST;
-    default:
-      return [];
-  }
-};
+const fieldOptions = (field: FilterField, allGroups: string[]) =>
+  field === "group" ? allGroups : field === "type" ? TYPE_OPTIONS_LIST : [];
 
 const ValueEditor = ({
   rule,
@@ -60,46 +64,40 @@ const ValueEditor = ({
   allGroups: string[];
   onChange: (value: string | number | string[]) => void;
 }) => {
-  if (!op || !needsValue(op)) return null;
+  if (!op || !needsValue(op)) return <span className={styles.valueSpacer} />;
 
   switch (op.valueKind) {
     case "number":
       return (
         <input
-          type="number"
-          className={styles.valueInput}
+          className={styles.input}
+          inputMode="decimal"
+          placeholder="0.00"
           value={String(rule.value)}
-          onChange={(e) => onChange(Number(e.target.value))}
+          onChange={(e) => {
+            const next = e.target.value.trim();
+            if (/^-?\d*\.?\d*$/.test(next)) onChange(next);
+          }}
         />
       );
     case "date":
       return (
-        <input
-          type="date"
-          className={styles.valueInput}
-          value={String(rule.value)}
-          onChange={(e) => onChange(e.target.value)}
-        />
+        <input type="date" className={styles.input} value={String(rule.value)} onChange={(e) => onChange(e.target.value)} />
       );
     case "text":
       return (
         <input
-          type="text"
-          className={styles.valueInput}
+          className={styles.input}
           value={String(rule.value)}
+          placeholder={rule.field === "text" ? "Description, tag, group or amount" : "Text"}
           onChange={(e) => onChange(e.target.value)}
-          placeholder="value"
         />
       );
     case "select": {
       const options = fieldOptions(rule.field, allGroups);
       return (
-        <select
-          className={styles.valueInput}
-          value={String(rule.value)}
-          onChange={(e) => onChange(e.target.value)}
-        >
-          <option value="">Choose...</option>
+        <select className={styles.input} value={String(rule.value)} onChange={(e) => onChange(e.target.value)}>
+          <option value="">Choose…</option>
           {options.map((opt) => (
             <option key={opt} value={opt}>
               {opt}
@@ -110,26 +108,14 @@ const ValueEditor = ({
     }
     case "multiSelect":
       return (
-        <div className={styles.chipGroup}>
-          {allTags.map((tag) => {
-            const selected = (rule.value as string[]).includes(tag.value);
-            return (
-              <button
-                key={tag.value}
-                type="button"
-                className={`${styles.chip} ${selected ? styles.chipActive : ""}`}
-                onClick={() =>
-                  onChange(
-                    selected
-                      ? (rule.value as string[]).filter((v) => v !== tag.value)
-                      : [...(rule.value as string[]), tag.value]
-                  )
-                }
-              >
-                {tag.label}
-              </button>
-            );
-          })}
+        <div className={styles.tagPicker}>
+          <MultiSelectInput
+            options={allTags}
+            value={allTags.filter((t) => (rule.value as string[]).includes(t.value))}
+            onChange={onChange}
+            label=""
+            placeholder="Choose tags"
+          />
         </div>
       );
     default:
@@ -139,62 +125,53 @@ const ValueEditor = ({
 
 const RuleRow = ({
   rule,
-  index,
   allTags,
   allGroups,
+  canRemove,
   onChange,
   onValueChange,
   onRemove,
 }: {
   rule: FilterRule;
-  index: number;
   allTags: { value: string; label: string }[];
   allGroups: string[];
+  canRemove: boolean;
   onChange: (patch: Partial<FilterRule>) => void;
   onValueChange: (value: string | number | string[]) => void;
   onRemove: () => void;
 }) => {
-  const fieldDef = getFieldDef(rule.field) ?? getFieldDef("amount")!;
+  const fieldDef = getFieldDef(rule.field) ?? getFieldDef("description")!;
   const op = getOperatorDef(rule.field, rule.operator) ?? fieldDef.operators[0];
+  const incomplete = !isComplete(rule);
 
   return (
-    <div className={styles.ruleRow}>
-      {index === 0 ? (
-        <span className={styles.conjunctionPlaceholder}>WHERE</span>
-      ) : (
-        <select
-          className={styles.conjunction}
-          value={rule.conjunction}
-          onChange={(e) => onChange({ conjunction: e.target.value as "AND" | "OR" })}
+    <div className={`${styles.rule} ${incomplete ? styles.ruleIncomplete : ""}`}>
+      {rule.negate && (
+        <button
+          type="button"
+          className={styles.notToggle}
+          title="This rule is inverted. Click to stop inverting it."
+          onClick={() => onChange({ negate: false })}
         >
-          <option value="AND">AND</option>
-          <option value="OR">OR</option>
-        </select>
+          Not
+        </button>
       )}
-
-      <button
-        type="button"
-        title="Negate this rule"
-        className={`${styles.notBadge} ${rule.negate ? styles.notActive : ""}`}
-        onClick={() => onChange({ negate: !rule.negate })}
-      >
-        NOT
-      </button>
-
       <select
-        className={styles.fieldSelect}
+        className={`${styles.input} ${styles.fieldSelect}`}
         value={rule.field}
         onChange={(e) => onChange({ field: e.target.value as FilterField })}
       >
-        {FILTER_FIELDS.map((f) => (
-          <option key={f.id} value={f.id}>
-            {f.label}
-          </option>
-        ))}
+        {FIELD_ORDER.map((id) => {
+          const def = FILTER_FIELDS.find((f) => f.id === id);
+          return def ? (
+            <option key={id} value={id}>
+              {FIELD_LABELS[id] ?? def.label}
+            </option>
+          ) : null;
+        })}
       </select>
-
       <select
-        className={styles.opSelect}
+        className={`${styles.input} ${styles.opSelect}`}
         value={rule.operator}
         onChange={(e) => onChange({ operator: e.target.value })}
       >
@@ -204,22 +181,16 @@ const RuleRow = ({
           </option>
         ))}
       </select>
-
-      <ValueEditor
-        rule={rule}
-        op={op}
-        allTags={allTags}
-        allGroups={allGroups}
-        onChange={onValueChange}
-      />
-
+      <ValueEditor rule={rule} op={op} allTags={allTags} allGroups={allGroups} onChange={onValueChange} />
       <button
         type="button"
-        title="Remove rule"
         className={styles.removeBtn}
         onClick={onRemove}
+        disabled={!canRemove}
+        aria-label="Remove rule"
+        title="Remove rule"
       >
-        <FiTrash2 />
+        <FiMinus />
       </button>
     </div>
   );
@@ -248,13 +219,12 @@ export const FilterModal = () => {
     setDraft(active.length > 0 ? active : [makeDefaultRule()]);
   }, [isOpen]);
 
+  const completeRules = useMemo(() => draft.filter(isComplete), [draft]);
   const matchCount = useMemo(
-    () =>
-      allExpenses
-        ? allExpenses.filter((e) => matchesRules(draft, e)).length
-        : 0,
-    [allExpenses, draft]
+    () => (allExpenses ? allExpenses.filter((e) => matchesRules(completeRules, e)).length : 0),
+    [allExpenses, completeRules],
   );
+  const matchMode = matchModeOf(draft);
 
   const updateRule = (id: string, patch: Partial<FilterRule>) => {
     setDraft((prev) =>
@@ -281,7 +251,11 @@ export const FilterModal = () => {
   };
 
   const addRule = () => {
-    setDraft((prev) => [...prev, makeDefaultRule()]);
+    setDraft((prev) => [...prev, makeDefaultRule(matchMode === "OR" ? "OR" : "AND")]);
+  };
+
+  const setMatchMode = (mode: "AND" | "OR") => {
+    setDraft((prev) => prev.map((r) => ({ ...r, conjunction: mode })));
   };
 
   const removeRule = (id: string) => {
@@ -291,7 +265,7 @@ export const FilterModal = () => {
   };
 
   const handleApply = () => {
-    setFilterRules(draft);
+    setFilterRules(completeRules);
     clearNavFilter();
     closeAllOverlays();
   };
@@ -304,22 +278,38 @@ export const FilterModal = () => {
 
   return (
     <GenericModal overlay={Overlay.FilterModal}>
-      <div className={styles.header}>
-        <span className={styles.title}>Custom Filter</span>
-        <span className={styles.subtitle}>
-          Shows the currently applied rules (from charts or the custom filter).
-          Rules combine with AND/OR; toggling NOT inverts an individual rule.
-        </span>
+      <ModalHeader
+        title="Filter transactions"
+        description="Only transactions matching these rules are shown. Rules from a chart or another page appear here too, so you can adjust them."
+      />
+
+      <div className={styles.matchLine}>
+        Show transactions that match
+        <select
+          className={`${styles.input} ${styles.matchSelect}`}
+          value={matchMode}
+          onChange={(e) => setMatchMode(e.target.value as "AND" | "OR")}
+          disabled={draft.length < 2}
+        >
+          <option value="AND">all</option>
+          <option value="OR">any</option>
+          {matchMode === "MIXED" && (
+            <option value="MIXED" disabled>
+              a mix
+            </option>
+          )}
+        </select>
+        of these rules:
       </div>
 
       <div className={styles.ruleList}>
-        {draft.map((rule, index) => (
+        {draft.map((rule) => (
           <RuleRow
             key={rule.id}
             rule={rule}
-            index={index}
             allTags={allTags}
             allGroups={allGroups}
+            canRemove={draft.length > 1 || isComplete(rule)}
             onChange={(patch) => updateRule(rule.id, patch)}
             onValueChange={(value) => updateValue(rule.id, value)}
             onRemove={() => removeRule(rule.id)}
@@ -327,25 +317,22 @@ export const FilterModal = () => {
         ))}
       </div>
 
-      <div className={styles.addRow}>
-        <Button size="sm" variant="outline" onClick={addRule}>
-          <FiPlus /> Add Rule
-        </Button>
-        <span className={styles.matchHint}>
-          {matchCount} items match
-        </span>
-      </div>
+      <button type="button" className={styles.addBtn} onClick={addRule}>
+        <FiPlus /> Add rule
+      </button>
 
       <div className={styles.footer}>
         <Button variant="ghost" onClick={handleClear}>
-          Clear
+          Clear all
         </Button>
-        <div style={{ display: "flex", gap: "8px" }}>
+        <div className={styles.footerRight}>
           <Button variant="ghost" onClick={closeAllOverlays}>
             Cancel
           </Button>
-          <Button data-primary="true" colorPalette="green" onClick={handleApply}>
-            Apply
+          <Button data-primary="true" colorPalette="blue" onClick={handleApply}>
+            {completeRules.length === 0
+              ? "Show all transactions"
+              : `Show ${matchCount.toLocaleString()} ${matchCount === 1 ? "transaction" : "transactions"}`}
           </Button>
         </div>
       </div>

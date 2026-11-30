@@ -1,139 +1,96 @@
 import { closeAllOverlays, Overlay } from "@/store/OverlayStore";
 import { GenericModal } from "../GenericModal/GenericModal";
-import { Alert, Button, Text, VStack } from "@chakra-ui/react";
+import { ModalHeader } from "../GenericModal/ModalHeader";
+import { Alert, Button, VStack } from "@chakra-ui/react";
 import { useCallback, useState } from "react";
 import { setSelection, useSelection } from "@/store/SelectionStore";
 import { useGetExpenseById } from "@/hooks/expenses";
 import { ExpenseForm } from "../ExpenseForm/ExpenseForm";
-import { Expense, Response } from "@/types/types";
+import { Expense } from "@/types/types";
 import { useExpenseTrackerService } from "@/services/ServiceProvider";
 
 export const EditModal = () => {
   const service = useExpenseTrackerService();
+  const selection = useSelection();
+  const getExpenseById = useGetExpenseById();
+  const [error, setError] = useState<string | null>(null);
+  const [index, setIndex] = useState(0);
+
+  const expenses = selection.map((id) => getExpenseById(id)).filter((e): e is Expense => e !== undefined);
+  const count = expenses.length;
+  const current = expenses[Math.min(index, count - 1)];
+  const isLast = index >= count - 1;
+
   const onClose = useCallback(() => {
-    setResult(null);
-    setSelectedExpenseIndex(0);
+    setError(null);
+    setIndex(0);
     setSelection([]);
     closeAllOverlays();
   }, []);
 
-  const selection = useSelection();
-  const [result, setResult] = useState<
-    Response<string> | Response<null> | null
-  >(null);
-  const [selectedExpenseIndex, setSelectedExpenseIndex] = useState(0);
-  const getExpenseById = useGetExpenseById();
-
-  const handlePrevExpense = () => {
-    setSelectedExpenseIndex((prevIndex) =>
-      prevIndex === 0 ? selection.length - 1 : prevIndex - 1
-    );
+  const goTo = (next: number) => {
+    setError(null);
+    setIndex(Math.max(0, Math.min(next, count - 1)));
   };
 
-  const handleNextExpense = () => {
-    setSelectedExpenseIndex((prevIndex) =>
-      prevIndex === selection.length - 1 ? prevIndex : prevIndex + 1
-    );
-  };
-
-  const handleSaveExpense = useCallback(
+  const handleSave = useCallback(
     async (partial: Partial<Expense>, expense: Expense) => {
-      const updatedExpense: Expense = {
-        ...expense,
-        ...partial,
-      };
-
-      const res = await service.updateExpense(updatedExpense.id, updatedExpense);
-
-      setResult(res);
-
+      const updated: Expense = { ...expense, ...partial };
+      const res = await service.updateExpense(updated.id, updated);
       if (res.status >= 400) {
-        console.error(res.header);
+        setError(res.header);
         return;
       }
-
-      if (selectedExpenseIndex < selection.length - 1) {
-        handleNextExpense();
-      } else {
-        onClose();
-      }
+      setError(null);
+      if (isLast) onClose();
+      else setIndex((i) => i + 1);
     },
-    []
+    [service, isLast, onClose],
   );
 
   return (
     <GenericModal overlay={Overlay.EditModal}>
-      <div
-        style={{
-          height: "3.25rem",
-          marginBottom: "1.5rem",
-          display: result ? "flex" : "none",
-        }}
-      >
-        {result && (
-          <Alert.Root status={result.status >= 400 ? "error" : "success"}>
-            <Alert.Indicator />
-            <Alert.Content>
-              <Alert.Title>{`${result.header}`}</Alert.Title>
-            </Alert.Content>
-          </Alert.Root>
-        )}
-      </div>
-      <Text fontSize="lg" mb={4}>
-        Edit Expense {selectedExpenseIndex + 1} of {selection.length}
-      </Text>
+      <ModalHeader
+        title={count > 1 ? `Edit expense ${index + 1} of ${count}` : "Edit expense"}
+        description={
+          count > 1 ? "Each expense is saved when you press Save, and the next one opens." : undefined
+        }
+        onClose={onClose}
+      />
+      {error && (
+        <Alert.Root status="error" mb={4}>
+          <Alert.Indicator />
+          <Alert.Content>
+            <Alert.Title>{error}</Alert.Title>
+          </Alert.Content>
+        </Alert.Root>
+      )}
       <VStack>
-        {selection
-          .map((eid) => getExpenseById(eid))
-          .filter((e) => e !== undefined)
-          .map((expense, index) => (
-            <div
-              key={expense.id}
-              style={{
-                display: index === selectedExpenseIndex ? "block" : "none",
-                width: "100%",
-              }}
-            >
-              {selectedExpenseIndex === index && (
-                <ExpenseForm
-                  expense={expense}
-                  onSubmit={(partial: Partial<Expense>) =>
-                    handleSaveExpense(partial, expense)
-                  }
-                  type="edit"
-                />
-              )}
-            </div>
-          ))}
+        {current && (
+          <div key={current.id} style={{ width: "100%" }}>
+            <ExpenseForm
+              expense={current}
+              onSubmit={(partial) => handleSave(partial, current)}
+              onCancel={onClose}
+              cancelLabel={count > 1 ? "Done" : "Cancel"}
+              type="edit"
+              extraActions={
+                count > 1 ? (
+                  <>
+                    <Button size="sm" variant="ghost" onClick={() => goTo(index - 1)} disabled={index === 0}>
+                      Previous
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => goTo(index + 1)} disabled={isLast}>
+                      Skip
+                    </Button>
+                  </>
+                ) : undefined
+              }
+            />
+          </div>
+        )}
       </VStack>
 
-      <div
-        style={{
-          display: "flex",
-          flexDirection: "row",
-          justifyContent: "space-between",
-          gap: "8px",
-          marginTop: "16px",
-        }}
-      >
-        <Button variant="ghost" onClick={onClose}>
-          Cancel
-        </Button>
-        <div style={{ display: "flex", gap: "8px" }}>
-          <Button
-            onClick={handlePrevExpense}
-            disabled={selectedExpenseIndex === 0}
-          >
-            Prev
-          </Button>
-          <Button
-            onClick={handleNextExpense}
-            disabled={selectedExpenseIndex === selection.length - 1}
-          >
-            Next
-          </Button>
-        </div>
-      </div>
     </GenericModal>
   );
 };

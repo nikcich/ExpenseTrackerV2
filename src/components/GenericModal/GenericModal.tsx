@@ -50,10 +50,9 @@ export const GenericModal = ({ children, overlay, fullscreen = false }: ModalPro
     const container = containerRef.current;
     if (!container) return;
 
-    const focusable = container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR);
-    if (focusable.length > 0) {
-      focusable[0].focus();
-    }
+    const focusable = [...container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)];
+    const initial = focusable.find((el) => !el.hasAttribute("data-modal-close")) ?? focusable[0];
+    initial?.focus();
 
     const handleTab = (e: KeyboardEvent) => {
       if (e.key !== "Tab") return;

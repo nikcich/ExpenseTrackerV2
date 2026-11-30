@@ -34,6 +34,7 @@ pub enum BackupReason {
     Merge,
     Replace,
     Restore,
+    Import,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -177,6 +178,11 @@ pub fn restore_backup(app: &AppHandle, path: &str) -> Result<(), String> {
     write_backup(app, &current, BackupReason::Restore, None)?;
     let next = merge::replace(&current, &payload.data);
     commit(app, &current, &next)
+}
+
+pub fn backup_current(app: &AppHandle, reason: BackupReason) -> Result<String, String> {
+    let current = app.state::<ExpenseStore>().get_all_store_data();
+    write_backup(app, &current, reason, None).map(|p| p.to_string_lossy().into_owned())
 }
 
 pub fn list_backups(app: &AppHandle) -> Result<Vec<BackupEntry>, String> {

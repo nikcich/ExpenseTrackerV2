@@ -1,9 +1,7 @@
-import { useExpensesStore, useRsuVests, useRsuSettlements, useBalanceSnapshots, useStocks, useGrants } from "@/store/store";
-import { computeRsuPortfolioValue, settlementNetShares } from "@/utils/rsu-forecast";
+import { useExpensesStore, useRsuSettlements, useBalanceSnapshots, useStocks, useGrants } from "@/store/store";
+import { computeRsuPortfolioValue } from "@/utils/rsu-forecast";
 import { useCallback, useEffect, useMemo, useState, useDeferredValue, memo } from "react";
-import { Spinner, SegmentGroup } from "@chakra-ui/react";
-import { CoreTable } from "@/components/DataTable/DataTable";
-import { MonthPills } from "@/components/MonthPills/MonthPills";
+import { SegmentGroup } from "@chakra-ui/react";
 import { SummaryCards } from "./SummaryCards";
 import { NetSparkline } from "./NetSparkline";
 import { DonutChart } from "./DonutChart";
@@ -18,112 +16,84 @@ import { setNavFilter } from "@/store/NavFilterStore";
 import { categoryRule, emptyGroupRule, dateRangeRules, periodDateRange } from "@/utils/custom-filter";
 import { Pages } from "@/types/routes";
 import { useNavigate } from "react-router-dom";
-import { FiInbox } from "react-icons/fi";
-import { EmptyState } from "@/components/ui/empty-state";
+import { GenericPage } from "@/components/GenericPage/GenericPage";
+import { RecordList, RecordRow, RecordSection } from "@/components/RecordList/RecordList";
+import { FiChevronLeft, FiChevronRight } from "react-icons/fi";
+import { format } from "date-fns";
+import { setSelection } from "@/store/SelectionStore";
+import { enableOverlay, Overlay } from "@/store/OverlayStore";
+
+const NET_WORTH_ROWS = 4;
+const LARGEST_COUNT = 5;
 import styles from "./Overview.module.scss";
 
 function endOfMonth(target: Date): Date {
   return new Date(target.getFullYear(), target.getMonth() + 1, 0, 23, 59, 59);
 }
 
-const InvestmentsCard = memo(function InvestmentsCard({ cutoffDate }: { cutoffDate: Date }) {
-  const { vests } = useRsuVests();
+const NetWorthCard = memo(function NetWorthCard({ cutoffDate, asOf }: { cutoffDate: Date; asOf: string }) {
+  const navigate = useNavigate();
   const { settlements } = useRsuSettlements();
   const { snapshots } = useBalanceSnapshots();
   const { stocks } = useStocks();
   const { grants } = useGrants();
 
-  const stockMap = new Map(stocks.map((s) => [s.id, s]));
-  const grantMap = new Map(grants.map((g) => [g.id, g]));
-
-  const filteredVests = vests.filter((v) => parseLocalDate(v.vestDate) <= cutoffDate);
-  const filteredSettlements = settlements.filter((s) => parseLocalDate(s.date) <= cutoffDate);
-  const filteredSnapshots = snapshots.filter((s) => parseLocalDate(s.date) <= cutoffDate);
-
-  const totalShares = filteredSettlements.reduce((s, st) => s + settlementNetShares(st), 0);
-  const totalValue = computeRsuPortfolioValue(filteredSettlements, grantMap, stockMap);
-
-  const latestByAccount = new Map<string, typeof filteredSnapshots[0]>();
-  for (const s of filteredSnapshots) {
-    const existing = latestByAccount.get(s.accountName);
-    if (!existing || parseLocalDate(s.date) > parseLocalDate(existing.date)) {
-      latestByAccount.set(s.accountName, s);
+  const summary = useMemo(() => {
+    const stockMap = new Map(stocks.map((s) => [s.id, s]));
+    const grantMap = new Map(grants.map((g) => [g.id, g]));
+    const rsu = computeRsuPortfolioValue(
+      settlements.filter((s) => parseLocalDate(s.date) <= cutoffDate),
+      grantMap,
+      stockMap,
+    );
+    const latest = new Map<string, (typeof snapshots)[number]>();
+    for (const s of snapshots) {
+      if (parseLocalDate(s.date) > cutoffDate) continue;
+      const existing = latest.get(s.accountName);
+      if (!existing || parseLocalDate(s.date) > parseLocalDate(existing.date)) latest.set(s.accountName, s);
     }
-  }
+    const accounts = [...latest.values()]
+      .filter((s) => s.balance !== 0)
+      .map((s) => ({ name: s.accountName, balance: Math.abs(s.balance), isDebt: s.type === "debt" }))
+      .sort((a, b) => b.balance - a.balance);
+    const assets = rsu + accounts.filter((a) => !a.isDebt).reduce((sum, a) => sum + a.balance, 0);
+    const debts = accounts.filter((a) => a.isDebt).reduce((sum, a) => sum + a.balance, 0);
+    return { rsu, accounts, assets, debts, net: assets - debts };
+  }, [settlements, snapshots, stocks, grants, cutoffDate]);
 
-  const nonZeroBalances = [...latestByAccount.entries()].filter(([, s]) => s.balance !== 0);
+  if (summary.accounts.length === 0 && summary.rsu === 0) return null;
 
-  let totalAssetsBalance = 0;
-  let totalDebtsBalance = 0;
-  for (const s of nonZeroBalances.map(([, s]) => s)) {
-    if ((s.type ?? "asset") === "debt") {
-      totalDebtsBalance += Math.abs(s.balance);
-    } else {
-      totalAssetsBalance += s.balance;
-    }
-  }
-  const netWorth = totalValue + totalAssetsBalance - totalDebtsBalance;
+  const rows = [
+    ...summary.accounts,
+    ...(summary.rsu > 0 ? [{ name: "RSU holdings", balance: summary.rsu, isDebt: false }] : []),
+  ]
+    .sort((a, b) => b.balance - a.balance)
+    .slice(0, NET_WORTH_ROWS);
 
   return (
-    <div className={styles.card}>
+    <div className={`${styles.card} ${styles.netWorthCard}`}>
       <div className={styles.cardHeader}>
-        <span className={styles.cardTitle}>Accounts</span>
+        <span className={styles.cardTitle}>Net worth</span>
+        <button className={styles.linkBtn} onClick={() => navigate(Pages.Accounts)}>
+          Accounts <FiChevronRight />
+        </button>
       </div>
-      <div className={styles.investCardBody}>
-        {filteredSettlements.length > 0 && (
-          <div className={styles.investSection}>
-            <span className={styles.investSectionTitle}>RSU</span>
-            <div className={styles.investGrid}>
-              <div className={styles.investItem}>
-                <span className={styles.investValue}>{totalShares.toLocaleString()}</span>
-                <span className={styles.investLabel}>Shares</span>
-              </div>
-              <div className={`${styles.investItem}`}>
-                <span className={`${styles.investValue} ${styles.money}`}>{formatCurrency(totalValue)}</span>
-                <span className={styles.investLabel}>Current Value</span>
-              </div>
-              <div className={styles.investItem}>
-                <span className={styles.investValue}>{filteredVests.length}</span>
-                <span className={styles.investLabel}>Events</span>
-              </div>
-            </div>
-          </div>
-        )}
-        {nonZeroBalances.length > 0 && (
-          <div className={styles.investSection}>
-            <span className={styles.investSectionTitle}>Latest Balances</span>
-            <div className={styles.investGrid}>
-              {nonZeroBalances.map(([name, snap]) => (
-                <div key={name} className={styles.investItem}>
-                  <span className={styles.investLabel}>{name}</span>
-                  <span className={`${styles.investValue} ${(snap.type ?? "asset") === "debt" ? styles.valueNeg : styles.money}`}>{formatCurrency(snap.balance)}</span>
-                  <span className={styles.investDate}>{formatDate(snap.date)}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-        <div className={styles.investSection}>
-          <span className={styles.investSectionTitle}>Net Worth</span>
-          <div className={styles.investGrid}>
-            <span className={`${styles.investValue} ${netWorth >= 0 ? styles.valuePos : styles.valueNeg}`}>
-              {formatCurrency(netWorth)}
+      <span className={`${styles.netWorthValue} ${summary.net < 0 ? styles.valueNeg : ""}`}>
+        {formatCurrency(summary.net)}
+      </span>
+      <span className={styles.cardCaption}>
+        {formatCurrency(summary.assets)} assets − {formatCurrency(summary.debts)} debts · as of {asOf}
+      </span>
+      <div className={styles.accountList}>
+        {rows.map((a) => (
+          <div key={a.name} className={styles.accountRow}>
+            <span className={styles.accountName}>{a.name}</span>
+            <span className={`${styles.accountBalance} ${a.isDebt ? styles.valueNeg : ""}`}>
+              {a.isDebt ? "−" : ""}
+              {formatCurrency(a.balance)}
             </span>
           </div>
-          <span className={styles.netWorthBreakdown}>
-            {totalValue > 0 && (
-              <><span className={styles.valuePos}>{formatCurrency(totalValue)}</span>{" RSU"}</>
-            )}
-            {totalValue > 0 && totalAssetsBalance > 0 && <span className={styles.valuePos}>{" + "}</span>}
-            {totalAssetsBalance > 0 && (
-              <><span className={styles.valuePos}>{formatCurrency(totalAssetsBalance)}</span>{" assets"}</>
-            )}
-            {(totalValue > 0 || totalAssetsBalance > 0) && totalDebtsBalance > 0 && <span className={styles.valueNeg}>{" − "}</span>}
-            {(totalDebtsBalance > 0) && (
-              <><span className={styles.valueNeg}>{formatCurrency(totalDebtsBalance)}</span>{" debts"}</>
-            )}
-          </span>
-        </div>
+        ))}
       </div>
     </div>
   );
@@ -136,15 +106,7 @@ export function Overview() {
     setReady(true);
   }, []);
 
-  if (!ready) {
-    return (
-      <div className={styles.page}>
-        <div className={styles.loadingState}>
-          <Spinner color="var(--fg-muted)" />
-        </div>
-      </div>
-    );
-  }
+  if (!ready) return null;
 
   return <OverviewContent />;
 }
@@ -279,87 +241,157 @@ function OverviewContent() {
     [mode, periods, index, navigate, formatPeriodLabel]
   );
 
-  if (!allExpenses || allExpenses.length === 0) {
-    return (
-      <div className={styles.page}>
-        <EmptyState
-          icon={<FiInbox />}
-          title="No data yet"
-          description="Import a CSV file or create an expense manually to populate your overview."
-        />
-      </div>
-    );
-  }
+  const largest = useMemo(
+    () =>
+      currentExpenses
+        .filter((e) => getExpenseKind(e) === "expense")
+        .sort((a, b) => b.amount - a.amount)
+        .slice(0, LARGEST_COUNT),
+    [currentExpenses],
+  );
+
+  const periodLabel =
+    mode === "ALL" ? "all time" : mode === "MONTHLY" ? format(periods[index], "MMMM yyyy") : String(periods[index].getFullYear());
+
+  const openPeriodInTransactions = () => {
+    const rules: FilterRule[] = [];
+    if (mode !== "ALL" && periods[index]) {
+      const range = periodDateRange(mode, formatPeriodLabel(periods[index]));
+      if (range) rules.push(...dateRangeRules(range.start, range.end));
+    }
+    setNavFilter(rules, `Overview · ${periodLabel}`);
+    navigate(Pages.TableView);
+  };
+
+  const openExpense = (id: string) => {
+    setSelection([id]);
+    enableOverlay(Overlay.EditModal);
+  };
 
   return (
-    <div className={styles.page}>
-      <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: "0.25rem" }}>
-        <SegmentGroup.Root value={mode} onValueChange={(e) => setMode(e.value as OverviewMode)}>
-          <SegmentGroup.Indicator />
-          <SegmentGroup.Items items={["MONTHLY", "YEARLY", "ALL"]} />
-        </SegmentGroup.Root>
-      </div>
-      {mode !== "ALL" && (
-        <MonthPills
-          months={periods}
-          selectedIndex={index}
-          onChange={setSelectedIndex}
-          formatLabel={formatPeriodLabel}
-        />
-      )}
-      <SummaryCards
-        realIncome={current.realIncome}
-        totalSpent={current.totalSpent}
-        net={current.net}
-        savings={current.savings}
-        prevRealIncome={prev.realIncome}
-        prevTotalSpent={prev.totalSpent}
-        prevNet={prev.net}
-        prevSavings={prev.savings}
-        ytdIncome={ytd.ytdIncome}
-        ytdSpent={ytd.ytdSpent}
-        ytdNet={ytd.ytdNet}
-        ytdSavings={ytd.ytdSavings}
-      />
-      {mode !== "ALL" && (
-        <NetSparkline
-          data={sparklineData}
-          months={periods}
-          selectedIndex={index}
-          formatLabel={formatSparkLabel}
-        />
-      )}
-
-      <div className={styles.overviewRow}>
-        {!noData && (
-          <div className={`${styles.card} ${styles.donutCard}`}>
-            <div className={styles.cardHeader}>
-              <span className={styles.cardTitle}>Spending by Category</span>
-              <BreakdownToggle value={breakdown} onChange={setBreakdown} />
+    <GenericPage
+      title="Overview"
+      hasRange={false}
+      actions={
+        <div className={styles.headerActions}>
+          {mode !== "ALL" && (
+            <div className={styles.stepper}>
+              <button
+                className={styles.stepBtn}
+                onClick={() => setSelectedIndex(Math.max(0, index - 1))}
+                disabled={index === 0}
+                aria-label="Previous period"
+              >
+                <FiChevronLeft />
+              </button>
+              <span className={styles.stepLabel}>{formatPeriodLabel(periods[index])}</span>
+              <button
+                className={styles.stepBtn}
+                onClick={() => setSelectedIndex(Math.min(periods.length - 1, index + 1))}
+                disabled={index === periods.length - 1}
+                aria-label="Next period"
+              >
+                <FiChevronRight />
+              </button>
             </div>
-            <DonutChart
-              categories={categories}
-              totalSpent={current.totalSpent}
-              onOpen={(name) =>
-                handleOpenCategory(name, breakdown === "GROUPS" ? "group" : "tags")
-              }
+          )}
+          <SegmentGroup.Root value={mode} onValueChange={(e) => setMode(e.value as OverviewMode)}>
+            <SegmentGroup.Indicator />
+            <SegmentGroup.Items
+              items={[
+                { value: "MONTHLY", label: "Month" },
+                { value: "YEARLY", label: "Year" },
+                { value: "ALL", label: "All time" },
+              ]}
+            />
+          </SegmentGroup.Root>
+        </div>
+      }
+    >
+      <div className={styles.page}>
+        <SummaryCards
+          realIncome={current.realIncome}
+          totalSpent={current.totalSpent}
+          net={current.net}
+          savings={current.savings}
+          prevRealIncome={prev.realIncome}
+          prevTotalSpent={prev.totalSpent}
+          prevNet={prev.net}
+          prevSavings={prev.savings}
+          ytdIncome={ytd.ytdIncome}
+          ytdSpent={ytd.ytdSpent}
+          ytdNet={ytd.ytdNet}
+          ytdSavings={ytd.ytdSavings}
+          showYtd={mode === "MONTHLY"}
+          comparisonLabel={mode !== "ALL" && index > 0 ? `vs ${formatSparkLabel(periods[index - 1])}` : null}
+        />
+
+        {mode !== "ALL" && (
+          <div className={`${styles.card} ${styles.trendCard}`}>
+            <div className={styles.cardHeader}>
+              <span className={styles.cardTitle}>Net by {mode === "MONTHLY" ? "month" : "year"}</span>
+              <span className={styles.hint}>Click a {mode === "MONTHLY" ? "month" : "year"} to see it</span>
+            </div>
+            <NetSparkline
+              data={sparklineData}
+              months={periods}
+              selectedIndex={index}
+              formatLabel={formatSparkLabel}
+              onSelect={setSelectedIndex}
             />
           </div>
         )}
-        <InvestmentsCard cutoffDate={cutoffDate} />
+
+        {noData ? (
+          <div className={styles.emptyPeriod}>
+            No transactions in {periodLabel}.
+            {mode !== "ALL" && " Use the arrows above to look at another period."}
+          </div>
+        ) : (
+          <>
+            <div className={styles.overviewRow}>
+              <div className={`${styles.card} ${styles.donutCard}`}>
+                <div className={styles.cardHeader}>
+                  <span className={styles.cardTitle}>Spending by category</span>
+                  <BreakdownToggle value={breakdown} onChange={setBreakdown} />
+                </div>
+                <DonutChart
+                  categories={categories}
+                  totalSpent={current.totalSpent}
+                  onOpen={(name) => handleOpenCategory(name, breakdown === "GROUPS" ? "group" : "tags")}
+                />
+                <span className={styles.hint}>Click a category to see its transactions</span>
+              </div>
+              <NetWorthCard cutoffDate={cutoffDate} asOf={mode === "ALL" ? "today" : format(cutoffDate, "MMM d, yyyy")} />
+            </div>
+
+            {largest.length > 0 && (
+              <RecordSection
+                title="Largest expenses"
+                description={`The biggest single expenses in ${periodLabel}. Click one to edit it.`}
+                actions={
+                  <button className={styles.linkBtn} onClick={openPeriodInTransactions}>
+                    See all {currentExpenses.length.toLocaleString()} transactions <FiChevronRight />
+                  </button>
+                }
+              >
+                <RecordList>
+                  {largest.map((e) => (
+                    <RecordRow
+                      key={e.id}
+                      title={e.description || "(no description)"}
+                      summary={[formatDate(e.date), e.tags[0], e.group].filter(Boolean).join(" · ")}
+                      trailing={formatCurrency(e.amount)}
+                      expanded={false}
+                      onToggle={() => openExpense(e.id)}
+                    />
+                  ))}
+                </RecordList>
+              </RecordSection>
+            )}
+          </>
+        )}
       </div>
-      {!noData && (
-        <div className={`${styles.card} ${styles.tableCard}`}>
-          <div className={styles.cardHeader}>
-            <span className={styles.cardTitle}>
-              All Transactions ({currentExpenses.length})
-            </span>
-          </div>
-          <div className={styles.tableWrapper}>
-            <CoreTable items={currentExpenses} selectable={false} />
-          </div>
-        </div>
-      )}
-    </div>
+    </GenericPage>
   );
 }

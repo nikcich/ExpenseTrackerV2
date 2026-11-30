@@ -462,6 +462,7 @@ export type ChartWidgetDef = {
   type: ChartWidgetType;
   label: string;
   description: string;
+  drillable?: boolean;
   modes?: Mode[];
   defaultMode?: Mode;
   Component: ComponentType<WidgetProps>;
@@ -469,43 +470,46 @@ export type ChartWidgetDef = {
 
 export const CHART_WIDGET_DEFS: ChartWidgetDef[] = [
   {
-    type: "average-spending",
-    label: "Average Monthly Spending",
-    description: "Average spend per month by tag or group",
-    Component: AverageSpendingWidget,
-  },
-  {
     type: "income-vs-expenses",
-    label: "Income vs Expenses",
-    description: "Totals for the selected range",
+    label: "Income vs. expenses",
+    description: "What came in, what went out, and what you saved in the selected range.",
     Component: IncomeVsExpensesWidget,
   },
   {
+    type: "average-spending",
+    label: "Average monthly spending",
+    description: "A typical month's spending, broken down by tag or group.",
+    drillable: true,
+    Component: AverageSpendingWidget,
+  },
+  {
     type: "date-grouped",
-    label: "Date Grouped Expenses",
-    description: "Expenses, income and savings over time",
+    label: "Money in & out over time",
+    description: "Spending, income and savings for each day, month or year.",
+    drillable: true,
     modes: Object.values(Mode),
     defaultMode: Mode.MONTHLY,
     Component: DateGroupedWidget,
   },
   {
     type: "tag-stacked",
-    label: "Expenses by Tag",
-    description: "Stacked spend by tag or group over time",
+    label: "Spending by category",
+    description: "How each tag or group adds up over time.",
+    drillable: true,
     modes: Object.values(Mode),
     defaultMode: Mode.MONTHLY,
     Component: TagStackedWidget,
   },
   {
     type: "year-to-date",
-    label: "Year To Date",
-    description: "Year-over-year cumulative flows",
+    label: "Year over year",
+    description: "This year's running totals next to an earlier year's.",
     Component: YearToDateWidget,
   },
   {
     type: "sankey",
-    label: "Cash Flow Sankey",
-    description: "Income flowing to expenses and savings",
+    label: "Where your money goes",
+    description: "Income flowing into spending categories and savings.",
     Component: SankeyWidget,
   },
 ];

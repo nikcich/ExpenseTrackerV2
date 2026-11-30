@@ -5,6 +5,7 @@ export enum API {
   AddManualExpense = "add_expense_manual",
   RemoveExpense = "remove_expense",
   RemoveBulkExpenses = "remove_bulk_expenses",
+  RestoreExpenses = "restore_expenses",
   UpdateBulkExpenses = "update_bulk_expenses",
   SetJsonValue = "store_set_json_value",
   GetJsonValue = "store_get_json_value",
@@ -96,6 +97,12 @@ export enum Mode {
   DAILY = "DAILY",
   YEARLY = "YEARLY",
 }
+
+export const MODE_LABELS: Record<Mode, string> = {
+  [Mode.DAILY]: "Daily",
+  [Mode.MONTHLY]: "Monthly",
+  [Mode.YEARLY]: "Yearly",
+};
 
 export enum ExpenseTag {
   Food = "Food",

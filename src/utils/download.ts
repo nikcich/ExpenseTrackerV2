@@ -69,19 +69,25 @@ export async function exportAllData(): Promise<string | null> {
   return path;
 }
 
-export async function importAllData(): Promise<string[]> {
+export type ImportResult = {
+  keys: string[];
+  backupPath: string | null;
+};
+
+export async function importAllData(): Promise<ImportResult> {
+  const cancelled: ImportResult = { keys: [], backupPath: null };
   const service = getActiveService();
-  if (!service) return [];
+  if (!service) return cancelled;
 
   const picked = await service.openFileDialog({
     multiple: false,
     filters: [{ name: "JSON", extensions: ["json"] }],
   });
 
-  if (!picked) return [];
+  if (!picked) return cancelled;
 
   const path = typeof picked === "string" ? picked : picked[0];
-  if (!path) return [];
+  if (!path) return cancelled;
 
   const readResponse: Response<string> = await service.readTextFile(path);
 
@@ -91,12 +97,14 @@ export async function importAllData(): Promise<string[]> {
 
   const parsed = JSON.parse(readResponse.message);
 
-  const response: Response<{ imported_keys: string[] }> =
-    await service.importAllData(parsed);
+  const response = await service.importAllData(parsed);
 
   if (response.status !== 200) {
     throw new Error(response.header);
   }
 
-  return response.message?.imported_keys ?? [];
+  return {
+    keys: response.message?.imported_keys ?? [],
+    backupPath: response.message?.backup_path ?? null,
+  };
 }

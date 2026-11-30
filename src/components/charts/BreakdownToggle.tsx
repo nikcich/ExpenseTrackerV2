@@ -16,7 +16,12 @@ export function BreakdownToggle({
       onValueChange={(e) => onChange(e.value as Breakdown)}
     >
       <SegmentGroup.Indicator />
-      <SegmentGroup.Items items={["TAGS", "GROUPS"]} />
+      <SegmentGroup.Items
+        items={[
+          { value: "TAGS", label: "Tags" },
+          { value: "GROUPS", label: "Groups" },
+        ]}
+      />
     </SegmentGroup.Root>
   );
 }

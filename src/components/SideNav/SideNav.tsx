@@ -3,7 +3,6 @@ import { useNavigate, useLocation } from "react-router-dom";
 import cx from "classnames";
 import { useEffect, useRef, useState } from "react";
 import { IoSettingsOutline } from "react-icons/io5";
-import { PiMagnifyingGlassBold } from "react-icons/pi";
 import type { IconType } from "react-icons";
 import { FiChevronRight, FiChevronLeft, FiChevronUp, FiChevronDown } from "react-icons/fi";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -13,6 +12,9 @@ import { useHasRsuData, useHasSsdiData } from "@/store/store";
 import { NAV_SECTIONS, type NavItem } from "@/types/nav";
 
 const SCROLL_STEP_FACTOR = 0.85;
+
+const isActivePage = (pathname: string, page: string): boolean =>
+  page === "/" ? pathname === "/" : pathname === page || pathname.startsWith(`${page}/`);
 
 const SideNavButton = ({
   Icon,
@@ -111,27 +113,23 @@ export function SideNav() {
         </button>
       )}
       <div className={styles.navItems} ref={navRef} onScroll={updateScrollState}>
-        <SideNavButton
-          Icon={PiMagnifyingGlassBold}
-          label="Search (Ctrl+K)"
-          expanded={expanded}
-          onClick={() => enableOverlay(Overlay.SearchModal)}
-        />
-        {sections.map((section) => (
+        {sections.map((section, sectionIndex) => (
           <div key={section.title} className={styles.section}>
             {expanded ? (
               <div className={styles.sectionTitle}>{section.title}</div>
             ) : (
-              <div className={styles.sectionDividerWrap}>
-                <div className={styles.sectionDivider} />
-              </div>
+              sectionIndex > 0 && (
+                <div className={styles.sectionDividerWrap}>
+                  <div className={styles.sectionDivider} />
+                </div>
+              )
             )}
             {section.items.map((item) => (
               <SideNavButton
                 key={item.page}
                 Icon={item.icon}
                 label={item.label}
-                active={location.pathname === item.page}
+                active={isActivePage(location.pathname, item.page)}
                 expanded={expanded}
                 onClick={() => {
                   if (location.pathname !== item.page) navigate(item.page);

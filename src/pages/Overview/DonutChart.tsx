@@ -71,10 +71,7 @@ export const DonutChart = memo(function DonutChart({
                 stroke="none"
                 opacity={isDimmed(i) ? 0.2 : 1}
                 onMouseEnter={() => setHoveredIndex(i)}
-                onDoubleClick={() => {
-                  console.log("[DonutChart] slice dblclick", d.data.name);
-                  onOpen?.(d.data.name);
-                }}
+                onClick={() => onOpen?.(d.data.name)}
                 style={{ cursor: "pointer", transition: "opacity 0.15s ease" }}
               />
             ))}
@@ -92,10 +89,7 @@ export const DonutChart = memo(function DonutChart({
               key={d.data.name}
               className={styles.legendItem}
               onMouseEnter={() => setHoveredIndex(i)}
-              onDoubleClick={() => {
-                console.log("[DonutChart] legend dblclick", d.data.name);
-                onOpen?.(d.data.name);
-              }}
+              onClick={() => onOpen?.(d.data.name)}
               style={{
                 opacity: isDimmed(i) ? 0.3 : 1,
                 cursor: "pointer",

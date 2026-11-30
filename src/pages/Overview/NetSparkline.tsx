@@ -1,17 +1,19 @@
 import { memo, useMemo } from "react";
 import { Sparkline } from "@/components/Sparkline/Sparkline";
-import { formatMonthShort } from "@/utils/utils";
+import { formatCurrency, formatMonthShort } from "@/utils/utils";
 
 export const NetSparkline = memo(function NetSparkline({
   data,
   months,
   selectedIndex,
   formatLabel,
+  onSelect,
 }: {
   data: number[];
   months: Date[];
   selectedIndex: number;
   formatLabel?: (date: Date) => string;
+  onSelect?: (index: number) => void;
 }) {
   const fmt = formatLabel ?? formatMonthShort;
 
@@ -43,6 +45,8 @@ export const NetSparkline = memo(function NetSparkline({
       selectedIndex={selectedIndex}
       showLabels="auto"
       emptyText="No data"
+      onSelect={onSelect}
+      formatValue={formatCurrency}
     />
   );
 });

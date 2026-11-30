@@ -31,6 +31,8 @@ export const describeBackup = (b: ShareBackup): string => {
       return `Before replacing with data from ${from}`;
     case "restore":
       return "Before restoring a backup";
+    case "import":
+      return "Before importing a backup file";
     default:
       return "Before a share";
   }

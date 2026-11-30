@@ -2,6 +2,7 @@
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
+  padding-top: 0.5rem;
   background: var(--chakra-colors-bg-panel);
   border-right: 1px solid var(--chakra-colors-border);
 }
@@ -45,7 +46,7 @@
 }
 
 .sectionDividerWrap {
-  height: 1.75rem;
+  height: 0.75rem;
   display: flex;
   align-items: center;
   justify-content: center;

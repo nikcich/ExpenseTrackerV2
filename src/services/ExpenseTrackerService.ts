@@ -30,6 +30,7 @@ export type ExportAllDataResponse = {
 
 export type ImportAllDataResponse = {
   imported_keys: string[];
+  backup_path?: string;
 };
 
 export type UpdateCheckResult = {
@@ -71,7 +72,7 @@ export type ShareDecision = "decline" | "merge" | "replace";
 export type ShareBackup = {
   path: string;
   createdAt: string | null;
-  reason: "merge" | "replace" | "restore" | null;
+  reason: "merge" | "replace" | "restore" | "import" | null;
   fromName: string | null;
   expenses: number;
 };
@@ -100,6 +101,7 @@ export interface ExpenseTrackerService {
   ): Promise<Response<null>>;
   removeExpense(hash: string): Promise<Response<null>>;
   removeBulkExpenses(hashes: string[]): Promise<Response<null>>;
+  restoreExpenses(expenses: Expense[]): Promise<Response<number>>;
 
   openCsvFromPath(
     file: string,

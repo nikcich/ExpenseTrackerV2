@@ -2,13 +2,17 @@ import { useCallback, useMemo, useState } from "react";
 import { CoreTable } from "@/components/DataTable/DataTable";
 import { EmptyState } from "@/components/ui/empty-state";
 import { LineChart } from "@/components/charts/LineChart";
-import { MonthPills } from "@/components/MonthPills/MonthPills";
 import { BreakdownToggle, Breakdown } from "@/components/charts/BreakdownToggle";
 import { DonutChart } from "@/pages/Overview/DonutChart";
 import { Expense } from "@/types/types";
 import { byGroup, getExpenseKind, ExpenseKind, tagLabel } from "@/utils/expense-utils";
-import { FiInbox } from "react-icons/fi";
-import { formatCurrency, formatDate, parseLocalDate } from "@/utils/utils";
+import { FiChevronLeft, FiChevronRight, FiInbox } from "react-icons/fi";
+import { format } from "date-fns";
+import { SummaryCards } from "@/pages/Overview/SummaryCards";
+import { RecordList, RecordRow, RecordSection } from "@/components/RecordList/RecordList";
+import { setSelection } from "@/store/SelectionStore";
+import { enableOverlay, Overlay } from "@/store/OverlayStore";
+import { formatCurrency, parseLocalDate } from "@/utils/utils";
 import styles from "./InsightsView.module.scss";
 
 const isIncomeItem = (e: Expense) => getExpenseKind(e) === "income";
@@ -88,6 +92,8 @@ function computeMonthlySeries(items: Expense[]): MonthlySeries {
 }
 
 type TrendTrace = { name: string; y: number[]; color: string };
+
+const LARGEST_COUNT = 5;
 
 export function InsightsView({
   items,
@@ -196,176 +202,171 @@ export function InsightsView({
 
   const showDonut = variant !== "group" || groupKind === "expense";
 
+  const periodIndex =
+    monthFilter.mode === "ALL"
+      ? 0
+      : distinctMonths.findIndex((m) => m.year === monthFilter.year && m.month === monthFilter.month) + 1;
+  const goToPeriod = (i: number) => {
+    const clamped = Math.max(0, Math.min(distinctMonths.length, i));
+    if (clamped === 0) setMonthFilter({ mode: "ALL" });
+    else {
+      const m = distinctMonths[clamped - 1];
+      setMonthFilter({ mode: "MONTHLY", year: m.year, month: m.month });
+    }
+  };
+  const periodLabel = periodIndex === 0 ? "All time" : format(distinctMonths[periodIndex - 1].date, "MMM yyyy");
+
+  const largest = [...filteredItems]
+    .filter((e) => !isIncomeItem(e) && !isSavingsItem(e))
+    .sort((a, b) => b.amount - a.amount)
+    .slice(0, LARGEST_COUNT);
+
+  const openExpense = (id: string) => {
+    setSelection([id]);
+    enableOverlay(Overlay.EditModal);
+  };
+
+  const groupValueClass =
+    groupKind === "income"
+      ? styles.valuePos
+      : groupKind === "savings"
+        ? styles.valueNeutral
+        : groupTotal < 0
+          ? styles.valuePos
+          : "";
+
   return (
     <>
-      {distinctMonths.length > 1 && (
-        <div className={styles.monthFilterCard}>
-          <MonthPills
-            months={[new Date(), ...distinctMonths.map((m) => m.date)]}
-            selectedIndex={
-              monthFilter.mode === "ALL"
-                ? 0
-                : distinctMonths.findIndex(
-                    (m) =>
-                      m.year === monthFilter.year && m.month === monthFilter.month
-                  ) + 1
-            }
-            onChange={(i) =>
-              setMonthFilter(
-                i === 0
-                  ? { mode: "ALL" }
-                  : (() => {
-                      const m = distinctMonths[i - 1];
-                      return { mode: "MONTHLY", year: m.year, month: m.month };
-                    })()
-              )
-            }
-            formatLabel={(date, index) =>
-              index === 0
-                ? "All time"
-                : date.toLocaleString("default", { month: "short", year: "numeric" })
-            }
-          />
-        </div>
-      )}
+      <div className={styles.toolbar}>
+        {meta && (
+          <span className={styles.facts}>
+            {filteredItems.length.toLocaleString()} {filteredItems.length === 1 ? "transaction" : "transactions"} ·{" "}
+            {format(parseLocalDate(meta.startIso), "MMM d, yyyy")}
+            {meta.spanDays > 1 ? ` – ${format(parseLocalDate(meta.endIso), "MMM d, yyyy")} · ${meta.spanDays} days` : ""}
+            {stats.spent > 0 ? ` · ${formatCurrency(meta.avgPerDay)}/day spent` : ""}
+          </span>
+        )}
+        {distinctMonths.length > 1 && (
+          <div className={styles.stepper}>
+            <button
+              className={styles.stepBtn}
+              onClick={() => goToPeriod(periodIndex - 1)}
+              disabled={periodIndex === 0}
+              aria-label="Previous period"
+            >
+              <FiChevronLeft />
+            </button>
+            <span className={styles.stepLabel}>{periodLabel}</span>
+            <button
+              className={styles.stepBtn}
+              onClick={() => goToPeriod(periodIndex + 1)}
+              disabled={periodIndex === distinctMonths.length}
+              aria-label="Next period"
+            >
+              <FiChevronRight />
+            </button>
+          </div>
+        )}
+      </div>
+
       {variant === "group" ? (
         <div className={styles.summaryRow}>
           <div className={styles.summaryCard}>
             <span className={styles.cardLabel}>
-              {groupKind === "income"
-                ? "Income"
-                : groupKind === "savings"
-                  ? "Savings"
-                  : "Total"}
+              {groupKind === "income" ? "Income" : groupKind === "savings" ? "Savings" : groupTotal < 0 ? "Net reimbursed" : "Total spent"}
             </span>
-            <span
-              className={`${styles.cardValue} ${
-                groupKind === "income"
-                  ? styles.valuePos
-                  : groupKind === "savings"
-                    ? styles.valueNeutral
-                    : groupTotal > 0
-                      ? styles.valueNeg
-                      : styles.valuePos
-              }`}
-            >
-              {formatCurrency(groupTotal)}
-            </span>
+            <span className={`${styles.cardValue} ${groupValueClass}`}>{formatCurrency(Math.abs(groupTotal))}</span>
             <span className={styles.cardCaption}>
               {groupKind === "income"
-                ? "money received in this group"
+                ? "received in this group"
                 : groupKind === "savings"
-                  ? "transferred to savings"
-                  : "negative = net reimbursement"}
+                  ? "moved to savings"
+                  : groupTotal < 0
+                    ? "refunds outweighed spending"
+                    : "across everything in this group"}
             </span>
           </div>
           {meta && (
             <div className={styles.summaryCard}>
-              <span className={styles.cardLabel}>Items</span>
-              <span className={styles.cardValue}>{items.length}</span>
-              <span className={styles.cardCaption}>
-                over {meta.spanDays} days
-              </span>
+              <span className={styles.cardLabel}>Per day</span>
+              <span className={styles.cardValue}>{formatCurrency(Math.abs(groupTotal) / meta.spanDays)}</span>
+              <span className={styles.cardCaption}>over {meta.spanDays} {meta.spanDays === 1 ? "day" : "days"}</span>
+            </div>
+          )}
+          {meta?.biggestExpense && (
+            <div className={styles.summaryCard}>
+              <span className={styles.cardLabel}>Largest</span>
+              <span className={styles.cardValue}>{formatCurrency(meta.biggestExpense.amount)}</span>
+              <span className={styles.cardCaption}>{meta.biggestExpense.description}</span>
             </div>
           )}
         </div>
       ) : (
-        <div className={styles.summaryRow}>
-          <div className={styles.summaryCard}>
-            <span className={styles.cardLabel}>Spent</span>
-            <span className={`${styles.cardValue} ${styles.valueNeg}`}>
-              {formatCurrency(stats.spent)}
-            </span>
-            <span className={styles.cardCaption}>excludes transfers</span>
-          </div>
-          <div className={styles.summaryCard}>
-            <span className={styles.cardLabel}>Real Income</span>
-            <span className={`${styles.cardValue} ${styles.valuePos}`}>
-              {formatCurrency(stats.income)}
-            </span>
-            <span className={styles.cardCaption}>paychecks, refunds</span>
-          </div>
-          <div className={styles.summaryCard}>
-            <span className={styles.cardLabel}>Net</span>
-            <span
-              className={`${styles.cardValue} ${stats.net >= 0 ? styles.valuePos : styles.valueNeg}`}
-            >
-              {formatCurrency(stats.net)}
-            </span>
-            <span className={styles.cardCaption}>income − spend</span>
-          </div>
-          <div className={styles.summaryCard}>
-            <span className={styles.cardLabel}>Savings</span>
-            <span className={`${styles.cardValue} ${styles.valueNeutral}`}>
-              {formatCurrency(stats.savings)}
-            </span>
-            <span className={styles.cardCaption}>transfers to savings</span>
-          </div>
-        </div>
-      )}
-
-      {meta && (
-        <div className={styles.metaCard}>
-          <div className={styles.metaItem}>
-            <span className={styles.cardLabel}>Date Span</span>
-            <span className={styles.metaValue}>
-              {formatDate(meta.startIso)} → {formatDate(meta.endIso)}
-            </span>
-          </div>
-          <div className={styles.metaItem}>
-            <span className={styles.cardLabel}>Days Covered</span>
-            <span className={styles.metaValue}>{meta.spanDays}</span>
-          </div>
-          <div className={styles.metaItem}>
-            <span className={styles.cardLabel}>Avg Spend / Day</span>
-            <span className={styles.metaValue}>{formatCurrency(meta.avgPerDay)}</span>
-          </div>
-          {meta.biggestExpense && (
-            <div className={styles.metaItem}>
-              <span className={styles.cardLabel}>Largest Expense</span>
-              <span className={styles.metaValue}>
-                {formatCurrency(meta.biggestExpense.amount)}
-                <span style={{ fontWeight: 400, color: "var(--fg-subtle)" }}>
-                  {" "}
-                  {meta.biggestExpense.description}
-                </span>
-              </span>
-            </div>
-          )}
-        </div>
+        <SummaryCards
+          realIncome={stats.income}
+          totalSpent={stats.spent}
+          net={stats.net}
+          savings={stats.savings}
+          prevRealIncome={0}
+          prevTotalSpent={0}
+          prevNet={0}
+          prevSavings={0}
+          ytdIncome={0}
+          ytdSpent={0}
+          ytdNet={0}
+          ytdSavings={0}
+          showYtd={false}
+          comparisonLabel={null}
+        />
       )}
 
       {(showDonut || series.x.length > 1) && (
-        <div className={styles.chartRow} style={showDonut ? undefined : { gridTemplateColumns: "1fr" }}>
+        <div className={styles.chartRow} style={showDonut && series.x.length > 1 ? undefined : { gridTemplateColumns: "1fr" }}>
           {showDonut && (
             <div className={styles.card}>
               <div className={styles.cardHeader}>
-                <span className={styles.cardTitle}>Spending by Category</span>
+                <span className={styles.cardTitle}>Spending by category</span>
                 <BreakdownToggle value={breakdown} onChange={changeBreakdown} />
               </div>
-              <DonutChart
-                categories={categories}
-                totalSpent={stats.spent}
-              />
+              <DonutChart categories={categories} totalSpent={stats.spent} />
             </div>
           )}
           {series.x.length > 1 && (
             <div className={styles.card}>
               <div className={styles.cardHeader}>
-                <span className={styles.cardTitle}>Monthly Trend</span>
+                <span className={styles.cardTitle}>By month</span>
               </div>
               <div className={styles.chartBody}>
-                <LineChart x={series.x} barCharts={trendTraces} />
+                <LineChart x={series.x} barCharts={trendTraces} legendDirection="h" />
               </div>
             </div>
           )}
         </div>
       )}
 
+      {largest.length > 1 && (
+        <RecordSection title="Largest expenses" description="Click one to edit it.">
+          <RecordList>
+            {largest.map((e) => (
+              <RecordRow
+                key={e.id}
+                title={e.description || "(no description)"}
+                summary={[format(parseLocalDate(e.date), "MMM d, yyyy"), e.tags[0], variant === "group" ? null : e.group]
+                  .filter(Boolean)
+                  .join(" · ")}
+                trailing={formatCurrency(e.amount)}
+                expanded={false}
+                onToggle={() => openExpense(e.id)}
+              />
+            ))}
+          </RecordList>
+        </RecordSection>
+      )}
+
       <div className={`${styles.card} ${styles.tableCard}`}>
         <div className={styles.cardHeader}>
           <span className={styles.cardTitle}>
-            Transactions ({filteredItems.length})
+            All transactions <span className={styles.cardCount}>{filteredItems.length.toLocaleString()}</span>
           </span>
         </div>
         <div className={styles.tableWrapper}>

@@ -198,6 +198,23 @@ pub fn add_expense_manual(
 }
 
 #[tauri::command]
+pub fn restore_expenses(
+    app_handle: AppHandle,
+    expense_store_state: State<'_, ExpenseStore>,
+    expenses: Vec<Expense>,
+) -> Response {
+    match expense_store_state.restore_expenses(expenses) {
+        Ok(restored) => {
+            if restored > 0 {
+                notify_store_changed(&app_handle, "expenses");
+            }
+            Response::ok(format!("Restored {restored} expenses"), Some(restored))
+        }
+        Err(e) => Response::err(format!("Failed to restore expenses: {e}"), Option::<usize>::None),
+    }
+}
+
+#[tauri::command]
 pub fn remove_bulk_expenses(
     app_handle: AppHandle,
     expense_store_state: State<'_, ExpenseStore>,
