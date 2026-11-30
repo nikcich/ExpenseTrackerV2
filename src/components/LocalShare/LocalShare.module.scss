@@ -1,3 +1,5 @@
+@use "breakpoints" as *;
+
 .panel {
   background: var(--bg-panel);
   border: 1px solid var(--border-color);
@@ -322,4 +324,30 @@
 .offerSummary {
   font-size: 0.85rem;
   color: var(--fg-default);
+}
+
+@include mobile {
+  .offer .actions {
+    row-gap: 0.5rem;
+
+    > button {
+      flex: 1 1 28%;
+      justify-content: center;
+    }
+
+    .primaryBtn,
+    .dangerBtn {
+      order: -1;
+      flex: 1 1 100%;
+    }
+  }
+
+  .offer .spacer {
+    display: none;
+  }
+
+  .codeBox {
+    align-items: flex-start;
+    text-align: left;
+  }
 }

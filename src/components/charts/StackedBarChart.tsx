@@ -198,8 +198,8 @@ function Graph({
 
   const yTicks = useMemo(() => valScale.ticks(5), [valScale]);
   const xTicks = useMemo(
-    () => catScale.domain().filter((_, i) => catBandTick(i, periods.length)),
-    [catScale, periods.length]
+    () => catScale.domain().filter((_, i) => catBandTick(i, periods.length, innerWidth)),
+    [catScale, periods.length, innerWidth]
   );
 
   const bandWidth = catScale.bandwidth();

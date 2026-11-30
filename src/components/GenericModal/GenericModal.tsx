@@ -2,6 +2,7 @@ import { Box } from "@chakra-ui/react";
 import { useActiveOverlay, Overlay, closeAllOverlays } from "@/store/OverlayStore";
 import { useEffect, useRef } from "react";
 import cx from "classnames";
+import { useIsMobile } from "@/hooks/useIsMobile";
 import styles from "./GenericModal.module.scss";
 
 const FOCUSABLE_SELECTOR =
@@ -15,6 +16,7 @@ type ModalProps = {
 
 export const GenericModal = ({ children, overlay, fullscreen = false }: ModalProps) => {
   const activeOverlay = useActiveOverlay();
+  const isMobile = useIsMobile();
   const containerRef = useRef<HTMLDivElement>(null);
 
   const isOpen = activeOverlay === overlay;
@@ -81,6 +83,38 @@ export const GenericModal = ({ children, overlay, fullscreen = false }: ModalPro
   }, [isOpen]);
 
   if (!isOpen) return null;
+
+  if (isMobile) {
+    return (
+      <div
+        ref={containerRef}
+        className={cx(styles.backdrop, fullscreen ? styles.mobileFull : styles.mobileSheetBackdrop)}
+      >
+        <Box
+          className={fullscreen ? undefined : styles.sheet}
+          bg="bg.panel"
+          borderTopRadius={fullscreen ? 0 : "2xl"}
+          borderBottomRadius={0}
+          px={4}
+          pt={fullscreen ? 4 : 5}
+          width="100%"
+          height={fullscreen ? "100%" : undefined}
+          maxHeight={fullscreen ? "100%" : "92dvh"}
+          overflow={fullscreen ? "hidden" : "auto"}
+          boxShadow="lg"
+          borderTopWidth="1px"
+          borderColor="border.DEFAULT"
+          textAlign="left"
+          style={{
+            paddingBottom: "calc(1rem + env(safe-area-inset-bottom, 0px))",
+            paddingTop: fullscreen ? "calc(1rem + env(safe-area-inset-top, 0px))" : undefined,
+          }}
+        >
+          {children}
+        </Box>
+      </div>
+    );
+  }
 
   return (
     <div

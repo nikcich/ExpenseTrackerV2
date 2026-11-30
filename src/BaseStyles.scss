@@ -1,4 +1,9 @@
+@use "breakpoints" as *;
+
 :root {
+  --page-pad-x: 2rem;
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+
   --bg-panel: var(--chakra-colors-bg-panel);
   --border-color: var(--chakra-colors-border);
   --fg-default: var(--chakra-colors-fg);
@@ -71,4 +76,27 @@ select {
   background-repeat: no-repeat;
   background-position: right 0.5rem center;
   padding-right: 1.5rem;
+}
+
+@include mobile {
+  :root {
+    --page-pad-x: 1rem;
+  }
+
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+
+  button,
+  select,
+  input[type="checkbox"],
+  input[type="radio"] {
+    touch-action: manipulation;
+  }
+
+  * {
+    -webkit-tap-highlight-color: transparent;
+  }
 }

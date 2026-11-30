@@ -71,6 +71,7 @@ export const GenericPage = ({
   footer,
   hasRange = true,
   needsData = true,
+  actionsInline = false,
 }: {
   actions?: JSX.Element;
   leading?: JSX.Element;
@@ -79,6 +80,7 @@ export const GenericPage = ({
   footer?: JSX.Element;
   hasRange?: boolean;
   needsData?: boolean;
+  actionsInline?: boolean;
 }) => {
   const [range] = useDebouncedBrushRange();
   const presence = useDataPresence();
@@ -120,7 +122,7 @@ export const GenericPage = ({
           )}
         </div>
 
-        <div className={styles.actions}>{actions}</div>
+        <div className={`${styles.actions} ${actionsInline ? styles.actionsInline : ""}`}>{actions}</div>
       </div>
       <div className={styles.children}>
         {!(initialLoading && needsData) && displayContent && <>{children}</>}

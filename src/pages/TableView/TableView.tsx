@@ -30,6 +30,7 @@ import { debounce } from "lodash";
 import { Pages } from "@/types/routes";
 import type { Expense } from "@/types/types";
 import { toaster } from "@/components/ui/toaster";
+import { useIsMobile } from "@/hooks/useIsMobile";
 
 const pageLabel = (path: string): string => {
   if (path.startsWith(`${Pages.Groups}/`)) return decodeURIComponent(path.slice(Pages.Groups.length + 1));
@@ -127,20 +128,25 @@ const SelectionBar = ({ count, onDelete }: { count: number; onDelete: () => void
     <div className={styles.selectionBar} role="toolbar" aria-label="Selected transactions">
       <span className={styles.selectionCount}>{plural(count, "selected", "selected")}</span>
       <div className={styles.selectionActions}>
-        <button className={styles.selectionBtn} onClick={() => enableOverlay(Overlay.TagModal)}>
-          <FiTag /> Tag
+        <button className={styles.selectionBtn} aria-label="Tag" onClick={() => enableOverlay(Overlay.TagModal)}>
+          <FiTag />
+          <span className={styles.selectionText}>Tag</span>
         </button>
-        <button className={styles.selectionBtn} onClick={() => enableOverlay(Overlay.GroupModal)}>
-          <FiFolder /> Group
+        <button className={styles.selectionBtn} aria-label="Group" onClick={() => enableOverlay(Overlay.GroupModal)}>
+          <FiFolder />
+          <span className={styles.selectionText}>Group</span>
         </button>
-        <button className={styles.selectionBtn} onClick={() => enableOverlay(Overlay.EditModal)}>
-          <FiEdit2 /> Edit
+        <button className={styles.selectionBtn} aria-label="Edit" onClick={() => enableOverlay(Overlay.EditModal)}>
+          <FiEdit2 />
+          <span className={styles.selectionText}>Edit</span>
         </button>
-        <button className={styles.selectionBtn} onClick={() => navigate(Pages.SelectionInsights)}>
-          <FiBarChart2 /> Insights
+        <button className={styles.selectionBtn} aria-label="Insights" onClick={() => navigate(Pages.SelectionInsights)}>
+          <FiBarChart2 />
+          <span className={styles.selectionText}>Insights</span>
         </button>
-        <button className={`${styles.selectionBtn} ${styles.selectionDelete}`} onClick={onDelete}>
-          <FiTrash2 /> Delete
+        <button className={`${styles.selectionBtn} ${styles.selectionDelete}`} aria-label="Delete" onClick={onDelete}>
+          <FiTrash2 />
+          <span className={styles.selectionText}>Delete</span>
         </button>
       </div>
       <button className={styles.selectionClear} onClick={() => setSelection([])} aria-label="Clear selection">
@@ -167,6 +173,7 @@ export function TableView() {
   const selection = useSelection();
   const customRules = useFilterRules();
   const navFilter = useNavFilter();
+  const isMobile = useIsMobile();
   const navigate = useNavigate();
   const [returnTo, setReturnTo] = useState<string | null>(null);
 
@@ -237,28 +244,25 @@ export function TableView() {
     offerUndo(deleted, `Deleted ${plural(deleted.length, "transaction", "transactions")}`);
   }, [selection, getExpenseById, service, offerUndo]);
 
-  return (
-    <>
-      <GenericPage
-        title="Transactions"
-        leading={
-          returnTo ? (
-            <button className={styles.back} onClick={goBack}>
-              <FiChevronLeft /> {pageLabel(returnTo)}
-            </button>
-          ) : undefined
-        }
-        actions={
-          <div className={styles.actionRow}>
-            <Button size="sm" variant="ghost" onClick={() => enableOverlay(Overlay.AutoCategorizeModal)}>
-              <FiZap /> Auto-categorize
-            </Button>
+  const filterMenu = (compact: boolean) => (
             <Menu.Root closeOnSelect={false}>
               <Menu.Trigger asChild>
-                <Button size="sm" variant={activeFilterCount > 0 ? "subtle" : "ghost"}>
-                  <LuFilter size={14} />
-                  {activeFilterCount > 0 ? `Filter · ${activeFilterCount}` : "Filter"}
-                </Button>
+                {compact ? (
+                  <Button
+                    size="md"
+                    variant={activeFilterCount > 0 ? "subtle" : "outline"}
+                    className={styles.iconToolbarBtn}
+                    aria-label={activeFilterCount > 0 ? `Filter, ${activeFilterCount} active` : "Filter"}
+                  >
+                    <LuFilter size={16} />
+                    {activeFilterCount > 0 && <span className={styles.filterBadge}>{activeFilterCount}</span>}
+                  </Button>
+                ) : (
+                  <Button size="sm" variant={activeFilterCount > 0 ? "subtle" : "ghost"}>
+                    <LuFilter size={14} />
+                    {activeFilterCount > 0 ? `Filter · ${activeFilterCount}` : "Filter"}
+                  </Button>
+                )}
               </Menu.Trigger>
               <Menu.Positioner>
                 <Menu.Content minW="13rem">
@@ -282,30 +286,73 @@ export function TableView() {
                     </Menu.CheckboxItem>
                   </Menu.ItemGroup>
                   <Menu.Separator />
-                  <Menu.Item value="custom" onClick={() => enableOverlay(Overlay.FilterModal)}>
+                  <Menu.Item value="custom" closeOnSelect onClick={() => enableOverlay(Overlay.FilterModal)}>
                     {customRules.length > 0 ? `Custom filter (${customRules.length} rules)…` : "Custom filter…"}
                   </Menu.Item>
                 </Menu.Content>
               </Menu.Positioner>
             </Menu.Root>
-            <Button size="sm" colorPalette="blue" onClick={() => enableOverlay(Overlay.ManualModal)}>
-              <FiPlus /> New expense
-            </Button>
+  );
+
+  const moreMenu = (compact: boolean) => (
             <Menu.Root>
               <Menu.Trigger asChild>
-                <Button size="sm" variant="ghost" className={styles.kebabBtn} aria-label="More actions">
+                <Button
+                  size={compact ? "md" : "sm"}
+                  variant={compact ? "outline" : "ghost"}
+                  className={compact ? styles.iconToolbarBtn : styles.kebabBtn}
+                  aria-label="More actions"
+                >
                   <BsThreeDotsVertical size={16} />
                 </Button>
               </Menu.Trigger>
               <Menu.Positioner>
                 <Menu.Content>
+                  {compact && (
+                    <>
+                      <Menu.Item value="auto-categorize" onClick={() => enableOverlay(Overlay.AutoCategorizeModal)}>
+                        Auto-categorize
+                      </Menu.Item>
+                      <Menu.Separator />
+                    </>
+                  )}
                   <Menu.Item value="delete-all" onClick={() => setDeleteAllOpen(true)} color="fg.error">
                     Delete all transactions…
                   </Menu.Item>
                 </Menu.Content>
               </Menu.Positioner>
             </Menu.Root>
+  );
+
+  return (
+    <>
+      <GenericPage
+        title="Transactions"
+        leading={
+          returnTo ? (
+            <button className={styles.back} onClick={goBack}>
+              <FiChevronLeft /> {pageLabel(returnTo)}
+            </button>
+          ) : undefined
+        }
+        actionsInline={isMobile}
+        actions={
+          isMobile ? (
+            <Button size="sm" colorPalette="blue" onClick={() => enableOverlay(Overlay.ManualModal)}>
+              <FiPlus /> New
+            </Button>
+          ) : (
+          <div className={styles.actionRow}>
+            <Button size="sm" variant="ghost" onClick={() => enableOverlay(Overlay.AutoCategorizeModal)}>
+              <FiZap /> Auto-categorize
+            </Button>
+            {filterMenu(false)}
+            <Button size="sm" colorPalette="blue" onClick={() => enableOverlay(Overlay.ManualModal)}>
+              <FiPlus /> New expense
+            </Button>
+            {moreMenu(false)}
           </div>
+          )
         }
         footer={<BrushScrubber />}
       >
@@ -327,6 +374,12 @@ export function TableView() {
               onChange={(e) => debouncedSetSearch(e.target.value)}
               className={styles.searchInput}
             />
+            {isMobile && (
+              <>
+                {filterMenu(true)}
+                {moreMenu(true)}
+              </>
+            )}
             <span className={styles.resultCount}>{plural(displayedItems.length, "transaction", "transactions")}</span>
           </div>
           {selection.length > 0 && <SelectionBar count={selection.length} onDelete={deleteSelection} />}

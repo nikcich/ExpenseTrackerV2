@@ -1,8 +1,10 @@
+@use "breakpoints" as *;
+
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
   gap: 1rem;
-  padding: 1.5rem 2rem 2.5rem;
+  padding: 1.5rem var(--page-pad-x) 2.5rem;
   text-align: left;
 }
 
@@ -135,4 +137,24 @@
 .yearVs {
   font-size: 0.75rem;
   color: var(--chakra-colors-fg-subtle);
+}
+
+@include mobile {
+  .card {
+    padding: 1rem;
+    gap: 0.6rem;
+  }
+
+  .cardBody {
+    min-height: 3.5rem;
+  }
+
+  .cardDesc {
+    padding-top: 0.6rem;
+  }
+
+  .insightValue {
+    white-space: normal;
+    font-size: 1.3rem;
+  }
 }

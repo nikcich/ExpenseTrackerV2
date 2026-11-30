@@ -15,6 +15,12 @@ const host = process.env.TAURI_DEV_HOST;
 export default defineConfig(async () => ({
   plugins: [react(), tsconfigPaths()],
 
+  css: {
+    preprocessorOptions: {
+      scss: { loadPaths: [fileURLToPath(new URL("./src/styles", import.meta.url))] },
+    },
+  },
+
   define: {
     __DEMO_USE_HASH_ROUTER__: JSON.stringify(false),
     __APP_VERSION__: JSON.stringify(pkg.version),

@@ -1,5 +1,7 @@
+@use "breakpoints" as *;
+
 .page {
-  padding: 1.5rem 2rem 2.5rem;
+  padding: 1.5rem var(--page-pad-x) 2.5rem;
   display: flex;
   flex-direction: column;
   gap: 1.5rem;
@@ -300,4 +302,35 @@
 
 .eventTransfer {
   color: var(--fg-warning);
+}
+
+@include mobile {
+  .summaryCard {
+    flex: 1 1 calc(50% - 0.5rem);
+    min-width: 0;
+    padding: 0.85rem 1rem;
+  }
+
+  .summaryCardValue {
+    font-size: 1.3rem;
+  }
+
+  .tableCard,
+  .transferScroll {
+    overflow-x: auto;
+  }
+
+  .table th,
+  .table td {
+    white-space: nowrap;
+    padding-left: 0.85rem;
+    padding-right: 0.85rem;
+  }
+}
+
+@include mobile {
+  .transferTable th:nth-child(3),
+  .transferTable td:nth-child(3) {
+    display: none;
+  }
 }

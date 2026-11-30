@@ -1,4 +1,5 @@
 import { useState, useMemo, useCallback } from "react";
+import { useIsMobile } from "@/hooks/useIsMobile";
 import { Button } from "@chakra-ui/react";
 import { FiChevronLeft, FiChevronRight, FiDownload } from "react-icons/fi";
 import {
@@ -44,6 +45,7 @@ const statusKey = (row: MonthlyRow) =>
 const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 export function SSDI() {
+  const isMobile = useIsMobile();
   const { periods, addPeriod, updatePeriod, removePeriod } = useSsdiPayPeriods();
   const { config, saveConfig } = useSsdiConfig();
   const getExpenseById = useGetExpenseById();
@@ -284,7 +286,7 @@ export function SSDI() {
           <div className={styles.chartCard}>
             <div className={styles.chartBody}>
               <BarChart
-                x={chartMonths.map((m) => m.label)}
+                x={chartMonths.map((m) => (isMobile ? m.label.split(" ")[0] : m.label))}
                 barCharts={[
                   { name: "Gross earnings", y: chartMonths.map((m) => m.earned), color: "var(--accent-primary)" },
                   { name: "Deposits", y: chartMonths.map((m) => m.deposit), color: "var(--fg-subtle)" },

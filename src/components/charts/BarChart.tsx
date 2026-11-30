@@ -185,8 +185,8 @@ function Graph<T extends Datum>({
 
   const yTicks = useMemo(() => valScale.ticks(5), [valScale]);
   const xTicks = useMemo(
-    () => catScale.domain().filter((_, i) => (horizontal ? true : catBandTick(i, catLabels.length))),
-    [catScale, horizontal, catLabels.length]
+    () => catScale.domain().filter((_, i) => (horizontal ? true : catBandTick(i, catLabels.length, innerWidth))),
+    [catScale, horizontal, catLabels.length, innerWidth]
   );
 
   return (

@@ -19,6 +19,7 @@ import { useSettingsStore } from "@/store/SettingsStore";
 import { format } from "date-fns";
 import { formatCompactCurrency } from "@/utils/utils";
 import { useQuickWheel } from "@/hooks/useQuickWheel";
+import { useIsMobile } from "@/hooks/useIsMobile";
 import { RadialActions } from "../RadialActions/RadialActions";
 
 const kindPalette = (kind: ExpenseKind) =>
@@ -73,20 +74,31 @@ const compareDates = (
 };
 
 const ROW_HEIGHT = 70;
+const MOBILE_ROW_HEIGHT = 68;
 const OVERSCAN = 5;
+
+const MOBILE_SORTS: { key: SortKey; label: string }[] = [
+  { key: "date", label: "Date" },
+  { key: "amount", label: "Amount" },
+  { key: "description", label: "Description" },
+  { key: "group", label: "Group" },
+  { key: "tags", label: "Tags" },
+];
 
 const PaginationIndicator = ({
   endIndex,
   total,
   scrollTop,
+  rowHeight,
 }: {
   endIndex: number;
   total: number;
   scrollTop: number;
+  rowHeight: number;
 }) => {
   if (total === 0) return null;
 
-  const firstVisible = Math.max(1, Math.floor(scrollTop / ROW_HEIGHT) + 1);
+  const firstVisible = Math.max(1, Math.floor(scrollTop / rowHeight) + 1);
   const lastVisible = Math.min(total, endIndex);
 
   return (
@@ -193,8 +205,68 @@ const TableRow = memo<RowProps>(
   }
 );
 
+const MobileRow = memo<{
+  item: Expense;
+  index: number;
+  selected: boolean;
+  onToggle: (id: string, index: number, shift: boolean) => void;
+  onEdit: (id: string) => void;
+  selectable: boolean;
+  compactAmounts: boolean;
+}>(({ item, index, selected, onToggle, onEdit, selectable, compactAmounts }) => {
+  const kind = getExpenseKind(item);
+  return (
+    <tr
+      data-selected={selected ? "" : undefined}
+      onClick={() => onEdit(item.id)}
+      style={{
+        gridTemplateColumns: selectable ? "2.4rem minmax(0, 1fr) auto" : "minmax(0, 1fr) auto",
+        height: MOBILE_ROW_HEIGHT,
+      }}
+    >
+      {selectable && (
+        <td
+          className={styles.mobileCheck}
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggle(item.id, index, false);
+          }}
+        >
+          <input type="checkbox" checked={selected} readOnly aria-label="Select transaction" />
+        </td>
+      )}
+      <td className={styles.mobileMain}>
+        <span className={styles.mobileDesc}>{item.description}</span>
+        <span className={styles.mobileMeta}>
+          <span className={styles.mobileDate}>
+            {format(new Date(item.date), new Date(item.date).getFullYear() === new Date().getFullYear() ? "MMM d" : "MMM d, yyyy")}
+          </span>
+          {item.group && (
+            <TagComp.Root size="sm" colorPalette={kindPalette(kind)} className={styles.mobileChip}>
+              <TagComp.Label>{item.group}</TagComp.Label>
+            </TagComp.Root>
+          )}
+          {item.tags.slice(0, 1).map((tag) => (
+            <TagComp.Root key={tag} size="sm" colorPalette="orange" className={styles.mobileChip}>
+              <TagComp.Label>{tag}</TagComp.Label>
+            </TagComp.Root>
+          ))}
+          {item.tags.length > 1 && <span className={styles.mobileDate}>+{item.tags.length - 1}</span>}
+        </span>
+      </td>
+      <td className={styles.mobileAmount}>
+        <span className={item.amount < 0 ? styles.income : styles.expense}>
+          {compactAmounts ? formatCompactCurrency(item.amount) : `$${item.amount.toFixed(2)}`}
+        </span>
+      </td>
+    </tr>
+  );
+});
+
 export const CoreTable = memo(({ items, selectable = true }: { items: Expense[]; selectable?: boolean }) => {
   const selection = useSelection();
+  const isMobile = useIsMobile();
+  const rowHeight = isMobile ? MOBILE_ROW_HEIGHT : ROW_HEIGHT;
   const compactAmounts = useSettingsStore("compactAmounts");
   const [sortColumn, setSortColumn] = useState<SortKey>("date");
   const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
@@ -285,9 +357,9 @@ export const CoreTable = memo(({ items, selectable = true }: { items: Expense[];
     [],
   );
 
-  const visibleCount = Math.ceil(viewportHeight / ROW_HEIGHT);
+  const visibleCount = Math.ceil(viewportHeight / rowHeight);
 
-  const startIndex = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - OVERSCAN);
+  const startIndex = Math.max(0, Math.floor(scrollTop / rowHeight) - OVERSCAN);
 
   const endIndex = Math.min(
     sortedItems.length,
@@ -337,7 +409,47 @@ export const CoreTable = memo(({ items, selectable = true }: { items: Expense[];
 
   return (
     <div className={styles.virtualizedTable}>
-      {/* ===== Sticky Header ===== */}
+      {isMobile ? (
+        <div className={styles.mobileHeader}>
+          {selectable ? (
+            <label className={styles.mobileSelectAll}>
+              <input
+                ref={headerCheckboxRef}
+                type="checkbox"
+                checked={items.length > 0 && selection.length === items.length}
+                onChange={(e) => setSelection(e.target.checked ? items.map((i) => i.id) : [])}
+              />
+              <span>{selection.length > 0 ? `${selection.length} selected` : "Select all"}</span>
+            </label>
+          ) : (
+            <span className={styles.mobileCount}>{items.length.toLocaleString()} transactions</span>
+          )}
+          <span className={styles.mobileSort}>
+            <select
+              value={sortColumn}
+              onChange={(e) => {
+                const key = e.target.value as SortKey;
+                setSortColumn(key);
+                setSortDirection(key === "date" || key === "amount" ? "desc" : "asc");
+              }}
+              aria-label="Sort by"
+            >
+              {MOBILE_SORTS.map((s) => (
+                <option key={s.key} value={s.key}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={() => setSortDirection((d) => (d === "asc" ? "desc" : "asc"))}
+              aria-label={sortDirection === "asc" ? "Ascending" : "Descending"}
+            >
+              {sortDirection === "asc" ? <FaChevronUp size={12} /> : <FaChevronDown size={12} />}
+            </button>
+          </span>
+        </div>
+      ) : (
       <table className={styles.headerTable}>
         <thead>
           <tr style={{ gridTemplateColumns: selectable ? GRID_WITH_CHECK : GRID_NO_CHECK }}>
@@ -440,20 +552,36 @@ export const CoreTable = memo(({ items, selectable = true }: { items: Expense[];
           </tr>
         </thead>
       </table>
+      )}
 
       {/* ===== Scrollable Virtualized Body ===== */}
       <div className={styles.bodyScroll} ref={bodyRef} onScroll={onScroll}>
         <div
           className={styles.spacer}
-          style={{ height: sortedItems.length * ROW_HEIGHT }}
+          style={{ height: sortedItems.length * rowHeight }}
         >
           <table
             className={styles.bodyTable}
-            style={{ top: startIndex * ROW_HEIGHT }}
+            style={{ top: startIndex * rowHeight }}
           >
             <tbody>
               {visibleItems.map((item, i) => {
                 const index = startIndex + i;
+
+                if (isMobile) {
+                  return (
+                    <MobileRow
+                      key={item.id}
+                      item={item}
+                      index={index}
+                      selected={selection.includes(item.id)}
+                      onToggle={toggleSelection}
+                      onEdit={editRow}
+                      selectable={selectable}
+                      compactAmounts={compactAmounts}
+                    />
+                  );
+                }
 
                 return (
                   <TableRow
@@ -480,6 +608,7 @@ export const CoreTable = memo(({ items, selectable = true }: { items: Expense[];
         endIndex={endIndex}
         total={sortedItems.length}
         scrollTop={scrollTop}
+        rowHeight={rowHeight}
       />
 
       {quickWheel.isActive && (

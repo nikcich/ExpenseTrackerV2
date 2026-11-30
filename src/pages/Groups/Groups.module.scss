@@ -1,5 +1,7 @@
+@use "breakpoints" as *;
+
 .page {
-  padding: 1.5rem 2rem 2.5rem;
+  padding: 1.5rem var(--page-pad-x) 2.5rem;
   display: flex;
   flex-direction: column;
   gap: 2rem;
@@ -199,4 +201,11 @@
 
 .valueNeutral {
   color: var(--fg-warning);
+}
+
+@include mobile {
+  .actions {
+    flex-wrap: wrap;
+    row-gap: 0.25rem;
+  }
 }

@@ -1,0 +1,165 @@
+.tabBar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: stretch;
+  justify-content: space-around;
+  padding: 0.3rem 0.25rem calc(0.3rem + env(safe-area-inset-bottom, 0px));
+  background: var(--chakra-colors-bg-panel);
+  border-top: 1px solid var(--chakra-colors-border);
+}
+
+.tab {
+  flex: 1;
+  min-width: 0;
+  min-height: 3rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.15rem;
+  border: none;
+  border-radius: 0.6rem;
+  background: transparent;
+  color: var(--fg-subtle);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: color 0.12s ease;
+}
+
+.tabActive {
+  color: var(--accent-primary);
+}
+
+.tabIcon {
+  width: 1.4rem;
+  height: 1.4rem;
+  stroke-width: 1.75;
+}
+
+.tabLabel {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.65rem;
+  font-weight: 500;
+}
+
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: flex-end;
+  background: hsl(var(--shadow-color) / 0.5);
+  backdrop-filter: blur(6px);
+  animation: fadeIn 0.18s ease;
+}
+
+.sheet {
+  width: 100%;
+  max-height: 85dvh;
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: 0.5rem 1rem calc(1rem + env(safe-area-inset-bottom, 0px));
+  border-radius: 1.1rem 1.1rem 0 0;
+  background: var(--chakra-colors-bg);
+  border-top: 1px solid var(--chakra-colors-border);
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  animation: slideUp 0.22s ease;
+}
+
+.grabber {
+  align-self: center;
+  width: 2.5rem;
+  height: 0.28rem;
+  border-radius: 999px;
+  background: var(--chakra-colors-border-emphasized);
+  flex-shrink: 0;
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  flex-shrink: 0;
+}
+
+.groupTitle {
+  padding-left: 0.25rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--fg-subtle);
+}
+
+.groupBody {
+  border-radius: 0.8rem;
+  background: var(--chakra-colors-bg-panel);
+  border: 1px solid var(--chakra-colors-border);
+  overflow: hidden;
+}
+
+.sheetRow {
+  width: 100%;
+  min-height: 3rem;
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  padding: 0 1rem;
+  border: none;
+  background: transparent;
+  color: var(--fg-default);
+  font-size: 0.95rem;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+
+  & + & {
+    border-top: 1px solid var(--chakra-colors-border);
+  }
+}
+
+.sheetRowActive {
+  background: var(--accent-primary-muted);
+
+  .sheetIcon {
+    color: var(--accent-primary);
+  }
+}
+
+.sheetIcon {
+  flex-shrink: 0;
+  width: 1.25rem;
+  height: 1.25rem;
+  color: var(--fg-muted);
+  stroke-width: 1.75;
+}
+
+.sheetLabel {
+  flex: 1;
+}
+
+.sheetChevron {
+  color: var(--fg-subtle);
+}
+
+@keyframes slideUp {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

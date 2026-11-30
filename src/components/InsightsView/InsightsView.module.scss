@@ -1,5 +1,7 @@
+@use "breakpoints" as *;
+
 .page {
-  padding: 1.5rem 2rem 2.5rem;
+  padding: 1.5rem var(--page-pad-x) 2.5rem;
   display: flex;
   flex-direction: column;
   gap: 1.25rem;
@@ -209,4 +211,27 @@
   margin-left: 0.35rem;
   font-weight: 400;
   color: var(--fg-subtle);
+}
+
+@include mobile {
+  .summaryCard {
+    flex: 1 1 calc(50% - 0.5rem);
+    min-width: 0;
+    padding: 0.85rem 1rem;
+  }
+
+  .cardValue {
+    font-size: 1.3rem;
+  }
+
+  .toolbar {
+    flex-wrap: wrap;
+  }
+}
+
+@include mobile {
+  .stepBtn {
+    width: 2.4rem;
+    height: 2.4rem;
+  }
 }

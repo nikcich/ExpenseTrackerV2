@@ -1,9 +1,11 @@
+@use "breakpoints" as *;
+
 .content {
   width: 100%;
   height: 100%;
   display: flex;
   flex-direction: column;
-  padding: 1.5rem 2rem;
+  padding: 1.5rem var(--page-pad-x);
   box-sizing: border-box;
   text-align: left;
 }
@@ -160,5 +162,64 @@
 
   &:hover {
     text-decoration: underline;
+  }
+}
+
+@include mobile {
+  .actionRow {
+    flex-wrap: wrap;
+  }
+
+  .toolbarRow {
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+}
+
+@include mobile {
+  .searchInput {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .iconToolbarBtn {
+    flex-shrink: 0;
+    min-width: 2.5rem;
+    padding: 0 0.6rem;
+    gap: 0.3rem;
+  }
+
+  .filterBadge {
+    font-size: 0.7rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .resultCount {
+    order: 5;
+    flex-basis: 100%;
+  }
+
+  .selectionBar {
+    padding: 0.25rem 0.5rem;
+    gap: 0.25rem;
+  }
+
+  .selectionCount,
+  .selectionText {
+    display: none;
+  }
+
+  .selectionActions {
+    flex-wrap: nowrap;
+    justify-content: space-around;
+  }
+
+  .selectionBtn,
+  .selectionClear {
+    min-width: 2.5rem;
+    min-height: 2.5rem;
+    justify-content: center;
+    padding: 0.5rem;
   }
 }

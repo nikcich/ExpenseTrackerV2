@@ -5,6 +5,7 @@ import { debounceTime, distinctUntilChanged } from "rxjs";
 import { useExpenses, useIncome, useSavings } from "@/hooks/expenses";
 import { enableOverlay, Overlay } from "@/store/OverlayStore";
 import { FiChevronLeft, FiChevronRight, FiMaximize2 } from "react-icons/fi";
+import { useIsMobile } from "@/hooks/useIsMobile";
 import styles from "./BrushScrubber.module.scss";
 
 interface BrushScrubberProps {
@@ -46,7 +47,9 @@ const weeklyImportDates = (raw: string[]): Date[] => {
   return [...byWeek.values()];
 };
 
-export const BrushScrubber: React.FC<BrushScrubberProps> = ({ height = 72 }) => {
+export const BrushScrubber: React.FC<BrushScrubberProps> = ({ height: requestedHeight = 72 }) => {
+  const isMobile = useIsMobile();
+  const height = isMobile ? Math.min(requestedHeight, 58) : requestedHeight;
   const svgRef = useRef<SVGSVGElement>(null);
   const viewDomainRef = useRef<[Date, Date] | null>(null);
   const [viewDomain, setViewDomain] = useState<[Date, Date] | null>(null);

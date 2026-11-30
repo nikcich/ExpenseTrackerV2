@@ -1,3 +1,5 @@
+@use "breakpoints" as *;
+
 .container {
   width: 100%;
   height: 100%;
@@ -15,7 +17,7 @@
 .header {
   display: flex;
   gap: 1rem;
-  padding: 1rem 2rem;
+  padding: 1rem var(--page-pad-x);
   align-items: center;
   justify-content: space-between;
   min-height: 4rem;
@@ -87,4 +89,58 @@
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+@include mobile {
+  .header {
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    min-height: 0;
+    padding-top: 0.75rem;
+    padding-bottom: 0.5rem;
+  }
+
+  .titleWrap {
+    flex-wrap: wrap;
+    row-gap: 0.35rem;
+    max-width: 100%;
+  }
+
+  .title {
+    font-size: 1.5rem !important;
+  }
+
+  .actions {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .rangePill {
+    max-width: 100%;
+  }
+}
+
+@include mobile {
+  .header,
+  .footer {
+    flex-shrink: 0;
+  }
+}
+
+@include mobile {
+  .titleWrap {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .actionsInline {
+    width: auto;
+    flex: 0 0 auto;
+    margin-left: auto;
+  }
+
+  .rangeLabel,
+  .rangeClear {
+    min-height: 2.25rem;
+  }
 }

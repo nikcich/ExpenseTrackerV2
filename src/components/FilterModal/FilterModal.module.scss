@@ -1,3 +1,5 @@
+@use "breakpoints" as *;
+
 .matchLine {
   display: flex;
   align-items: center;
@@ -157,4 +159,35 @@
   display: flex;
   align-items: center;
   gap: 0.5rem;
+}
+
+@include mobile {
+  .rule {
+    flex-wrap: wrap;
+    row-gap: 0.5rem;
+  }
+
+  .fieldSelect,
+  .opSelect {
+    flex: 1 1 calc(50% - 2rem);
+  }
+
+  .removeBtn {
+    order: 1;
+  }
+
+  .rule > .input:not(.fieldSelect):not(.opSelect),
+  .valueSpacer,
+  .tagPicker {
+    order: 2;
+    flex: 1 1 100%;
+  }
+
+  .valueSpacer {
+    display: none;
+  }
+
+  .matchLine {
+    row-gap: 0.4rem;
+  }
 }

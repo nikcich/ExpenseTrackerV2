@@ -235,7 +235,7 @@ export function Forecast() {
                     </div>
                   )}
                   <div className={styles.transferScroll}>
-                    <table className={styles.table}>
+                    <table className={`${styles.table} ${styles.transferTable}`}>
                       <thead>
                         <tr>
                           <th>Date</th>

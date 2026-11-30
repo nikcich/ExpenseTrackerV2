@@ -7,13 +7,10 @@ import { LuChevronDown, LuChevronUp, LuPanelLeftClose, LuPanelLeftOpen, LuSettin
 import { Tooltip } from "@/components/ui/tooltip";
 import { enableOverlay, Overlay } from "@/store/OverlayStore";
 import { useSettingsStore, setSettingsStore } from "@/store/SettingsStore";
-import { useHasRsuData, useHasSsdiData } from "@/store/store";
-import { NAV_FOOTER_ITEMS, NAV_SECTIONS, type NavItem } from "@/types/nav";
+import { NAV_FOOTER_ITEMS, isActivePage } from "@/types/nav";
+import { useVisibleNavSections } from "@/hooks/useVisibleNav";
 
 const SCROLL_STEP_FACTOR = 0.85;
-
-const isActivePage = (pathname: string, page: string): boolean =>
-  page === "/" ? pathname === "/" : pathname === page || pathname.startsWith(`${page}/`);
 
 const SideNavButton = ({
   Icon,
@@ -52,22 +49,8 @@ const SideNavButton = ({
 export function SideNav() {
   const navigate = useNavigate();
   const location = useLocation();
-  const rsuTabEnabled = useSettingsStore("rsuTabEnabled");
-  const hasRsuData = useHasRsuData();
-  const ssdiTabEnabled = useSettingsStore("ssdiTabEnabled");
-  const hasSsdiData = useHasSsdiData();
   const expanded = useSettingsStore("navExpanded");
-
-  const isVisible = (item: NavItem) => {
-    if (item.conditional === "rsu") return rsuTabEnabled || hasRsuData;
-    if (item.conditional === "ssdi") return ssdiTabEnabled || hasSsdiData;
-    return true;
-  };
-
-  const sections = NAV_SECTIONS.map((section) => ({
-    ...section,
-    items: section.items.filter(isVisible),
-  })).filter((section) => section.items.length > 0);
+  const sections = useVisibleNavSections();
 
   const navRef = useRef<HTMLDivElement>(null);
   const [canScrollUp, setCanScrollUp] = useState(false);
@@ -88,7 +71,7 @@ export function SideNav() {
     const ro = new ResizeObserver(updateScrollState);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [rsuTabEnabled, hasRsuData, ssdiTabEnabled, hasSsdiData]);
+  }, [sections]);
 
   const scrollNav = (dir: 1 | -1) => {
     const el = navRef.current;

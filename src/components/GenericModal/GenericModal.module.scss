@@ -13,3 +13,25 @@
 .fullscreen {
   padding: 24px;
 }
+
+.mobileSheetBackdrop {
+  align-items: flex-end;
+}
+
+.mobileFull {
+  padding: 0;
+  align-items: stretch;
+}
+
+.sheet {
+  animation: sheetUp 0.22s ease;
+}
+
+@keyframes sheetUp {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}

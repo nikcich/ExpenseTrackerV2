@@ -1,6 +1,11 @@
-export function catBandTick(i: number, total: number): boolean {
-  if (total <= 14) return true;
-  const step = Math.ceil(total / 14);
+const TICK_SLOT_PX = 46;
+const MAX_TICKS = 14;
+
+export function catBandTick(i: number, total: number, plotWidth?: number): boolean {
+  const fits = plotWidth ? Math.max(3, Math.floor(plotWidth / TICK_SLOT_PX)) : MAX_TICKS;
+  const maxTicks = Math.min(MAX_TICKS, fits);
+  if (total <= maxTicks) return true;
+  const step = Math.ceil(total / maxTicks);
   return i % step === 0;
 }
 

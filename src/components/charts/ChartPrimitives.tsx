@@ -4,6 +4,7 @@ import styles from "./ChartPrimitives.module.scss";
 import { useElementSize } from "@/hooks/useElementSize";
 import { useChartTooltip, ChartTooltip } from "./ChartTooltip";
 import { valFormat } from "./chartScaleUtils";
+import { useIsMobile } from "@/hooks/useIsMobile";
 
 export interface Margin {
   top: number;
@@ -87,6 +88,8 @@ export function ChartShell({
   children: (ctx: GraphContext) => ReactNode;
 }) {
   const plotRef = useRef<HTMLDivElement | null>(null);
+  const isMobile = useIsMobile();
+  const direction = isMobile ? "h" : legendDirection;
   const size = useElementSize(plotRef);
   const { containerRef, tip, show, hide } = useChartTooltip();
 
@@ -96,7 +99,7 @@ export function ChartShell({
 
   return (
     <div className={styles.container}>
-      {legend && legendDirection === "h" && (
+      {legend && direction === "h" && (
         <Legend items={legendItems} direction="h" swatch={legendSwatch} align={legendAlign} />
       )}
       <div className={styles.bodyRow}>
@@ -114,7 +117,7 @@ export function ChartShell({
           )}
           <ChartTooltip tip={tip} />
         </div>
-        {legend && legendDirection === "v" && (
+        {legend && direction === "v" && (
           <Legend items={legendItems} direction="v" swatch={legendSwatch} />
         )}
       </div>

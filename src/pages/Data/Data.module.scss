@@ -1,5 +1,7 @@
+@use "breakpoints" as *;
+
 .page {
-  padding: 1.5rem 2rem 2.5rem;
+  padding: 1.5rem var(--page-pad-x) 2.5rem;
   height: 100%;
   display: flex;
   flex-direction: column;
@@ -422,4 +424,21 @@
 .testWarn {
   font-size: 0.85rem;
   color: var(--fg-warning);
+}
+
+@include mobile {
+  .sampleBar {
+    flex-wrap: wrap;
+  }
+
+  .sampleName {
+    flex: 1 1 calc(100% - 2rem);
+    white-space: normal;
+  }
+}
+
+@include mobile {
+  .linkBtn {
+    min-height: 2.25rem;
+  }
 }

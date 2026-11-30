@@ -1,3 +1,5 @@
+@use "breakpoints" as *;
+
 .layout {
   display: flex;
   height: 100%;
@@ -291,4 +293,74 @@
 
 .error {
   color: var(--fg-error);
+}
+
+@include mobile {
+  .layout {
+    position: relative;
+    flex-direction: column;
+  }
+
+  .sidebar {
+    flex-direction: row;
+    width: auto;
+    overflow-x: auto;
+    margin-right: 2.75rem;
+    padding: 0 0 0.6rem;
+    border-right: none;
+    border-bottom: 1px solid var(--border-color);
+    gap: 0.25rem;
+  }
+
+  .sidebarTitle {
+    display: none;
+  }
+
+  .tab {
+    flex-shrink: 0;
+    padding: 0.5rem 0.65rem;
+    font-size: 0.82rem;
+  }
+
+  .tabIcon {
+    display: none;
+  }
+
+  .contentArea {
+    padding-left: 0;
+    padding-top: 1rem;
+  }
+
+  .header {
+    position: absolute;
+    top: 0;
+    right: 0;
+    margin: 0;
+  }
+
+  .headerTitle {
+    display: none;
+  }
+
+  .row {
+    padding: 0.75rem;
+    gap: 1rem;
+  }
+
+  .toggleGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .listToolbar {
+    flex-wrap: wrap;
+    padding: 0.6rem 0.75rem;
+  }
+
+  .search {
+    flex-basis: 100%;
+  }
+
+  .toggleItem {
+    padding: 0.65rem 0.75rem;
+  }
 }

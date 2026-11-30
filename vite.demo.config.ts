@@ -24,6 +24,12 @@ function emitIndexHtml(): Plugin {
 export default defineConfig({
   plugins: [react(), tsconfigPaths(), emitIndexHtml()],
 
+  css: {
+    preprocessorOptions: {
+      scss: { loadPaths: [path.resolve(here, "src/styles")] },
+    },
+  },
+
   base: "./",
 
   define: {

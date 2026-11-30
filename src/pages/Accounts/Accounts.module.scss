@@ -1,5 +1,7 @@
+@use "breakpoints" as *;
+
 .page {
-  padding: 1.5rem 2rem 2.5rem;
+  padding: 1.5rem var(--page-pad-x) 2.5rem;
   height: 100%;
   display: flex;
   flex-direction: column;
@@ -155,4 +157,20 @@
   border-radius: 0.75rem;
   background: var(--bg-panel);
   border: 1px solid var(--border-color);
+}
+
+@include mobile {
+  .summaryCard {
+    flex: 1 1 calc(50% - 0.5rem);
+    min-width: 0;
+    padding: 0.85rem 1rem;
+  }
+
+  .summaryValue {
+    font-size: 1.3rem;
+  }
+
+  .netWorthValue {
+    font-size: 1.3rem;
+  }
 }

@@ -1,5 +1,7 @@
+@use "breakpoints" as *;
+
 .page {
-  padding: 1.5rem 2rem 2.5rem;
+  padding: 1.5rem var(--page-pad-x) 2.5rem;
   height: 100%;
   display: flex;
   flex-direction: column;
@@ -387,5 +389,59 @@
 
   p {
     margin: 0;
+  }
+}
+
+@include mobile {
+  .tile {
+    flex: 1 1 calc(50% - 0.5rem);
+    min-width: 0;
+    padding: 0.85rem 1rem;
+  }
+
+  .tileValue {
+    font-size: 1.3rem;
+  }
+
+  .headerActions {
+    flex-wrap: wrap;
+    width: 100%;
+  }
+
+  .rowTop {
+    flex-wrap: wrap;
+    row-gap: 0.1rem;
+  }
+
+  .rowName {
+    flex: 1 1 calc(100% - 2rem);
+  }
+
+  .rowTop .chevron {
+    order: 1;
+  }
+
+  .rowAmounts {
+    order: 2;
+    margin-right: auto;
+  }
+
+  .rowLeft,
+  .rowTop .negative {
+    order: 3;
+    min-width: 0;
+  }
+}
+
+@include mobile {
+  .stepBtn {
+    width: 2.4rem;
+    height: 2.4rem;
+  }
+}
+
+@include mobile {
+  .linkBtn {
+    min-height: 2.25rem;
   }
 }

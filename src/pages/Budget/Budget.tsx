@@ -223,7 +223,7 @@ export function Budget() {
               </span>
               <span className={styles.tileCaption}>
                 of {formatCurrency(plan.totals.budget)} budgeted
-                {daysLeft !== null ? ` · ${daysLeft} ${daysLeft === 1 ? "day" : "days"} left` : ""}
+                {daysLeft === null ? "" : daysLeft === 0 ? " · last day of the month" : ` · ${daysLeft} ${daysLeft === 1 ? "day" : "days"} left`}
               </span>
             </div>
           )}

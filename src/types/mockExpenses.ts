@@ -6,6 +6,7 @@ import {
   GrantMap,
   ImportHistory,
   KnownStoreKeys,
+  NonExpenseTags,
   RsuVestsMap,
   RsuSettlementsMap,
   SalesMap,
@@ -17,7 +18,9 @@ import {
 
 import { v4 as uuidv4 } from "uuid";
 import { format, subMonths, addMonths } from "date-fns";
-import { INCOME_GROUP, SAVINGS_GROUP } from "@/utils/expense-utils";
+
+const INCOME_GROUP = NonExpenseTags.Income;
+const SAVINGS_GROUP = NonExpenseTags.Savings;
 
 const GROUP_ESSENTIALS = "Essentials";
 const GROUP_DISCRETIONARY = "Discretionary";

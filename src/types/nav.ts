@@ -65,4 +65,9 @@ export const NAV_FOOTER_ITEMS: NavItem[] = [{ page: Pages.Data, label: "Data", i
 
 export const ALL_NAV_ITEMS: NavItem[] = [...NAV_SECTIONS.flatMap((s) => s.items), ...NAV_FOOTER_ITEMS];
 
+export const MOBILE_TAB_PAGES: Pages[] = [Pages.Overview, Pages.TableView, Pages.Budget, Pages.Charts];
+
+export const isActivePage = (pathname: string, page: string): boolean =>
+  page === "/" ? pathname === "/" : pathname === page || pathname.startsWith(`${page}/`);
+
 export const NAV_PAGE_ORDER: Pages[] = ALL_NAV_ITEMS.filter((item) => !item.conditional).map((item) => item.page);

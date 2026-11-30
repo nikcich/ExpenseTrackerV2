@@ -7,6 +7,7 @@ import { Mode, MODE_LABELS } from "@/types/types";
 import { Pages } from "@/types/routes";
 import { getChartWidgetDef } from "./widgets";
 import { useChartInsights } from "./chartInsights";
+import { useIsMobile } from "@/hooks/useIsMobile";
 import {
   ChartWidgetType,
   setChartMode,
@@ -19,6 +20,7 @@ export function ChartDetail() {
   const navigate = useNavigate();
   const def = getChartWidgetDef(type as ChartWidgetType);
   const insights = useChartInsights();
+  const isMobile = useIsMobile();
   const mode = useChartMode(
     def?.type as ChartWidgetType,
     def?.defaultMode ?? Mode.MONTHLY
@@ -78,8 +80,11 @@ export function ChartDetail() {
             )}
           </div>
         )}
+        {isMobile && def.minMobileWidth && <span className={styles.hint}>Swipe sideways to see the whole diagram</span>}
         <div className={styles.chart}>
-          <Comp mode={mode} />
+          <div className={styles.chartInner} style={isMobile ? { minWidth: def.minMobileWidth } : undefined}>
+            <Comp mode={mode} />
+          </div>
         </div>
       </div>
     </GenericPage>

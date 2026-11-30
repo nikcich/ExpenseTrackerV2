@@ -1,0 +1,8 @@
+// Keep in sync with MOBILE_MAX_WIDTH in src/hooks/useIsMobile.ts
+$mobile-max: 768px;
+
+@mixin mobile {
+  @media (max-width: $mobile-max) {
+    @content;
+  }
+}

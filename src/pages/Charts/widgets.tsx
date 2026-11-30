@@ -463,6 +463,7 @@ export type ChartWidgetDef = {
   label: string;
   description: string;
   drillable?: boolean;
+  minMobileWidth?: number;
   modes?: Mode[];
   defaultMode?: Mode;
   Component: ComponentType<WidgetProps>;
@@ -510,6 +511,7 @@ export const CHART_WIDGET_DEFS: ChartWidgetDef[] = [
     type: "sankey",
     label: "Where your money goes",
     description: "Income flowing into spending categories and savings.",
+    minMobileWidth: 640,
     Component: SankeyWidget,
   },
 ];

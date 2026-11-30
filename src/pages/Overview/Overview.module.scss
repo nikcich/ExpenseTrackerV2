@@ -1,5 +1,7 @@
+@use "breakpoints" as *;
+
 .page {
-  padding: 1.5rem 2rem 2.5rem;
+  padding: 1.5rem var(--page-pad-x) 2.5rem;
   height: 100%;
   display: flex;
   flex-direction: column;
@@ -524,4 +526,51 @@
   font-weight: 600;
   color: var(--fg-default);
   font-variant-numeric: tabular-nums;
+}
+
+@include mobile {
+  .summaryCard {
+    flex: 1 1 calc(50% - 0.5rem);
+    min-width: 0;
+    padding: 0.85rem 1rem;
+  }
+
+  .cardValue {
+    font-size: 1.3rem;
+  }
+
+  .headerActions {
+    flex-wrap: wrap;
+    width: 100%;
+  }
+}
+
+@include mobile {
+  .donutContainer {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 1rem;
+  }
+
+  .donutSvg {
+    align-self: center;
+    width: 60%;
+  }
+
+  .legendList {
+    overflow-y: visible;
+  }
+}
+
+@include mobile {
+  .stepBtn {
+    width: 2.4rem;
+    height: 2.4rem;
+  }
+}
+
+@include mobile {
+  .linkBtn {
+    min-height: 2.25rem;
+  }
 }
