@@ -8,6 +8,7 @@ import type {
   ImportAllDataResponse,
   OpenFileDialogOptions,
   SaveFileDialogOptions,
+  ShareDecision,
   ShareEvent,
   SharePeer,
   ShareReceiveInfo,
@@ -203,15 +204,15 @@ export class MockService implements ExpenseTrackerService {
     return ok(null);
   }
 
-  async sendShareTest(
-    _peer: SharePeer,
-    _code: string,
-    _message: string,
-  ): Promise<Response<ShareSendResult>> {
+  async sendShareData(_peer: SharePeer, _code: string): Promise<Response<ShareSendResult>> {
     return error(SHARE_UNAVAILABLE, 501);
   }
 
-  async respondShareOffer(_offerId: string, _accept: boolean): Promise<Response<null>> {
+  async respondShareOffer(_offerId: string, _decision: ShareDecision): Promise<Response<null>> {
+    return error(SHARE_UNAVAILABLE, 501);
+  }
+
+  async restoreShareBackup(_path: string): Promise<Response<null>> {
     return error(SHARE_UNAVAILABLE, 501);
   }
 

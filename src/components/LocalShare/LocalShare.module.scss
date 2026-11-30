@@ -165,7 +165,7 @@
 
 .sendForm {
   display: grid;
-  grid-template-columns: 8rem minmax(0, 18rem) auto;
+  grid-template-columns: 8rem auto;
   gap: 0.75rem;
   align-items: end;
 }
@@ -238,4 +238,15 @@
 
 .acceptBtn {
   composes: primaryBtn;
+}
+
+.dangerBtn {
+  composes: btn;
+  border-color: var(--fg-error);
+  color: var(--fg-error);
+
+  &:hover {
+    background: var(--fg-error);
+    color: var(--chakra-colors-fg-inverted);
+  }
 }

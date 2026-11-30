@@ -1,10 +1,12 @@
+mod merge;
 mod protocol;
+mod transfer;
 
 use crate::model::response::Response;
 use chacha20poly1305::aead::rand_core::RngCore;
 use chacha20poly1305::aead::OsRng;
 use mdns_sd::{ServiceDaemon, ServiceEvent, ServiceInfo};
-use protocol::{pair_as_receiver, pair_as_sender, HandshakeError, Message, SERVICE_TYPE};
+use protocol::{pair_as_receiver, pair_as_sender, HandshakeError, Message, TransferSummary, SERVICE_TYPE};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::net::IpAddr;
@@ -15,6 +17,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::oneshot;
 use tokio::time::timeout;
+use transfer::{ReceiveDecision, CHUNK_BYTES, MAX_PAYLOAD_BYTES};
 
 const SHARE_EVENT: &str = "share-event";
 const MAX_WRONG_CODES: u32 = 3;
@@ -22,13 +25,14 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(15);
 const DECISION_TIMEOUT: Duration = Duration::from_secs(60);
 const TRANSFER_TIMEOUT: Duration = Duration::from_secs(30);
+const APPLY_TIMEOUT: Duration = Duration::from_secs(120);
 
 #[derive(Default)]
 pub struct ShareState {
     daemon: Mutex<Option<ServiceDaemon>>,
     receive: Mutex<Option<ReceiveSession>>,
     browse: Mutex<Option<JoinHandle<()>>>,
-    pending: Mutex<HashMap<String, oneshot::Sender<bool>>>,
+    pending: Mutex<HashMap<String, oneshot::Sender<ReceiveDecision>>>,
 }
 
 struct ReceiveSession {
@@ -52,11 +56,13 @@ enum ShareEvent {
     #[serde(rename_all = "camelCase")]
     PeerLost { id: String },
     #[serde(rename_all = "camelCase")]
-    Offer { offer_id: String, from_name: String, description: String },
+    Offer { offer_id: String, from_name: String, summary: TransferSummary },
     #[serde(rename_all = "camelCase")]
     OfferExpired { offer_id: String },
     #[serde(rename_all = "camelCase")]
-    Received { from_name: String, message: String },
+    Applied { offer_id: String, from_name: String, message: String, backup_path: String },
+    #[serde(rename_all = "camelCase")]
+    TransferFailed { offer_id: String, from_name: String, reason: String },
     ReceiveStopped { reason: String },
 }
 
@@ -71,6 +77,7 @@ struct ReceiveInfo {
 #[derive(Serialize)]
 struct SendResult {
     accepted: bool,
+    message: String,
 }
 
 fn emit(app: &AppHandle, event: ShareEvent) {
@@ -245,22 +252,30 @@ pub fn share_stop_discovery(app: AppHandle) -> Response {
 }
 
 #[tauri::command]
-pub fn share_respond_offer(app: AppHandle, offer_id: String, accept: bool) -> Response {
+pub fn share_respond_offer(app: AppHandle, offer_id: String, decision: ReceiveDecision) -> Response {
     let state = app.state::<ShareState>();
     let sender = state.pending.lock().ok().and_then(|mut p| p.remove(&offer_id));
-    match sender.map(|tx| tx.send(accept)) {
+    match sender.map(|tx| tx.send(decision)) {
         Some(Ok(())) => Response::ok("Response sent".to_string(), Option::<()>::None),
         _ => Response::err("This offer has expired".to_string(), Option::<()>::None),
     }
 }
 
 #[tauri::command]
-pub async fn share_send_test(peer: SharePeer, code: String, message: String) -> Response {
-    match send_test(&peer, code.trim(), message).await {
-        Ok(accepted) => Response::ok(
-            if accepted { "Accepted" } else { "Declined" }.to_string(),
-            SendResult { accepted },
+pub async fn share_send_data(app: AppHandle, peer: SharePeer, code: String) -> Response {
+    match send_data(&app, &peer, code.trim()).await {
+        Ok(result) => Response::ok(
+            if result.accepted { "Accepted" } else { "Declined" }.to_string(),
+            result,
         ),
+        Err(e) => Response::err(e, Option::<()>::None),
+    }
+}
+
+#[tauri::command]
+pub fn share_restore_backup(app: AppHandle, path: String) -> Response {
+    match transfer::restore_backup(&app, &path) {
+        Ok(()) => Response::ok("Restored previous data".to_string(), Option::<()>::None),
         Err(e) => Response::err(e, Option::<()>::None),
     }
 }
@@ -287,7 +302,8 @@ async fn connect_any(peer: &SharePeer) -> Result<TcpStream, String> {
     Err(format!("Could not reach {}: {last_err}", peer.name))
 }
 
-async fn send_test(peer: &SharePeer, code: &str, message: String) -> Result<bool, String> {
+async fn send_data(app: &AppHandle, peer: &SharePeer, code: &str) -> Result<SendResult, String> {
+    let outgoing = transfer::build_outgoing(app)?;
     let stream = connect_any(peer).await?;
     let mut paired = timeout(HANDSHAKE_TIMEOUT, pair_as_sender(stream, code, &device_name()))
         .await
@@ -300,8 +316,7 @@ async fn send_test(peer: &SharePeer, code: &str, message: String) -> Result<bool
     paired
         .channel
         .send(&Message::Offer {
-            kind: "test".to_string(),
-            description: format!("A test message ({} characters)", message.chars().count()),
+            summary: outgoing.summary,
         })
         .await?;
 
@@ -309,17 +324,40 @@ async fn send_test(peer: &SharePeer, code: &str, message: String) -> Result<bool
         .await
         .map_err(|_| "The other device didn't respond in time".to_string())??;
     match decision {
-        Message::Decision { accepted: false } => return Ok(false),
+        Message::Decision { accepted: false } => {
+            return Ok(SendResult {
+                accepted: false,
+                message: format!("{} declined", paired.peer_name),
+            })
+        }
         Message::Decision { accepted: true } => {}
         other => return Err(format!("Unexpected reply: {other:?}")),
     }
 
-    paired.channel.send(&Message::Payload { message }).await?;
-    match timeout(TRANSFER_TIMEOUT, paired.channel.recv()).await {
-        Ok(Ok(Message::Ack)) => Ok(true),
+    let chunks: Vec<&[u8]> = outgoing.bytes.chunks(CHUNK_BYTES).collect();
+    paired
+        .channel
+        .send(&Message::PayloadHeader {
+            total_bytes: outgoing.bytes.len() as u64,
+            chunk_count: chunks.len() as u32,
+            hash: blake3::hash(&outgoing.bytes).to_hex().to_string(),
+        })
+        .await?;
+    for chunk in chunks {
+        paired.channel.send_bytes(chunk).await?;
+    }
+
+    match timeout(APPLY_TIMEOUT, paired.channel.recv()).await {
+        Ok(Ok(Message::Done { applied: true, message })) => Ok(SendResult {
+            accepted: true,
+            message: format!("{}: {message}", paired.peer_name),
+        }),
+        Ok(Ok(Message::Done { applied: false, message })) => {
+            Err(format!("{} couldn't apply the data: {message}", paired.peer_name))
+        }
         Ok(Ok(other)) => Err(format!("Unexpected reply: {other:?}")),
         Ok(Err(e)) => Err(e),
-        Err(_) => Err("Transfer timed out".to_string()),
+        Err(_) => Err("The other device didn't confirm in time".to_string()),
     }
 }
 
@@ -359,8 +397,8 @@ async fn handle_connection(
         .await
         .map_err(|_| HandshakeError::Other("Pairing timed out".to_string()))??;
 
-    let description = match timeout(TRANSFER_TIMEOUT, paired.channel.recv()).await {
-        Ok(Ok(Message::Offer { description, .. })) => description,
+    let summary = match timeout(TRANSFER_TIMEOUT, paired.channel.recv()).await {
+        Ok(Ok(Message::Offer { summary })) => summary,
         _ => return Err(HandshakeError::Other("Expected an offer".to_string())),
     };
 
@@ -374,21 +412,22 @@ async fn handle_connection(
         ShareEvent::Offer {
             offer_id: offer_id.clone(),
             from_name: paired.peer_name.clone(),
-            description,
+            summary,
         },
     );
 
-    let accepted = match timeout(DECISION_TIMEOUT, rx).await {
-        Ok(Ok(accepted)) => accepted,
+    let decision = match timeout(DECISION_TIMEOUT, rx).await {
+        Ok(Ok(decision)) => decision,
         _ => {
             if let Ok(mut pending) = app.state::<ShareState>().pending.lock() {
                 pending.remove(&offer_id);
             }
-            emit(app, ShareEvent::OfferExpired { offer_id });
-            false
+            emit(app, ShareEvent::OfferExpired { offer_id: offer_id.clone() });
+            ReceiveDecision::Decline
         }
     };
 
+    let accepted = decision != ReceiveDecision::Decline;
     paired
         .channel
         .send(&Message::Decision { accepted })
@@ -398,18 +437,79 @@ async fn handle_connection(
         return Ok(());
     }
 
-    match timeout(TRANSFER_TIMEOUT, paired.channel.recv()).await {
-        Ok(Ok(Message::Payload { message })) => {
-            let _ = paired.channel.send(&Message::Ack).await;
+    let outcome = match receive_payload(&mut paired.channel).await {
+        Ok(bytes) => transfer::parse_incoming(&bytes)
+            .and_then(|payload| transfer::apply(app, &payload.data, decision)),
+        Err(e) => Err(e),
+    };
+
+    match outcome {
+        Ok(applied) => {
+            let _ = paired
+                .channel
+                .send(&Message::Done {
+                    applied: true,
+                    message: applied.message.clone(),
+                })
+                .await;
             emit(
                 app,
-                ShareEvent::Received {
+                ShareEvent::Applied {
+                    offer_id,
                     from_name: paired.peer_name,
-                    message,
+                    message: applied.message,
+                    backup_path: applied.backup_path,
                 },
             );
             Ok(())
         }
-        _ => Err(HandshakeError::Other("Transfer failed".to_string())),
+        Err(reason) => {
+            let _ = paired
+                .channel
+                .send(&Message::Done {
+                    applied: false,
+                    message: reason.clone(),
+                })
+                .await;
+            emit(
+                app,
+                ShareEvent::TransferFailed {
+                    offer_id,
+                    from_name: paired.peer_name,
+                    reason: reason.clone(),
+                },
+            );
+            Err(HandshakeError::Other(reason))
+        }
     }
+}
+
+async fn receive_payload(channel: &mut protocol::SecureChannel) -> Result<Vec<u8>, String> {
+    let (total_bytes, chunk_count, hash) = match timeout(TRANSFER_TIMEOUT, channel.recv()).await {
+        Ok(Ok(Message::PayloadHeader {
+            total_bytes,
+            chunk_count,
+            hash,
+        })) => (total_bytes, chunk_count, hash),
+        _ => return Err("Expected the data header".to_string()),
+    };
+    if total_bytes > MAX_PAYLOAD_BYTES {
+        return Err("The data is too large to receive".to_string());
+    }
+
+    let mut bytes = Vec::with_capacity(total_bytes as usize);
+    for _ in 0..chunk_count {
+        let chunk = timeout(TRANSFER_TIMEOUT, channel.recv_bytes())
+            .await
+            .map_err(|_| "The transfer stalled".to_string())??;
+        bytes.extend_from_slice(&chunk);
+        if bytes.len() as u64 > total_bytes {
+            return Err("Received more data than announced".to_string());
+        }
+    }
+
+    if bytes.len() as u64 != total_bytes || blake3::hash(&bytes).to_hex().as_str() != hash {
+        return Err("The data was corrupted in transit".to_string());
+    }
+    Ok(bytes)
 }

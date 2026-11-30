@@ -288,6 +288,11 @@ impl ExpenseStore {
         self.get_store_data()
     }
 
+    pub fn replace_all_store_data(&self, data: &Value) -> Result<(), Box<dyn StdError>> {
+        self.save_store_data(data)?;
+        Ok(())
+    }
+
     pub fn get_json_value(&self, key: &str) -> Result<Option<Value>, Box<dyn StdError>> {
         let store_data = self.get_store_data();
 

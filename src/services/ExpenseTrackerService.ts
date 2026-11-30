@@ -55,14 +55,26 @@ export type ShareReceiveInfo = {
 
 export type ShareSendResult = {
   accepted: boolean;
+  message: string;
 };
+
+export type ShareTransferSummary = {
+  expenses: number;
+  otherRecords: number;
+  firstDate: string | null;
+  lastDate: string | null;
+  bytes: number;
+};
+
+export type ShareDecision = "decline" | "merge" | "replace";
 
 export type ShareEvent =
   | { type: "peerFound"; peer: SharePeer }
   | { type: "peerLost"; id: string }
-  | { type: "offer"; offerId: string; fromName: string; description: string }
+  | { type: "offer"; offerId: string; fromName: string; summary: ShareTransferSummary }
   | { type: "offerExpired"; offerId: string }
-  | { type: "received"; fromName: string; message: string }
+  | { type: "applied"; offerId: string; fromName: string; message: string; backupPath: string }
+  | { type: "transferFailed"; offerId: string; fromName: string; reason: string }
   | { type: "receiveStopped"; reason: string };
 
 export interface ExpenseTrackerService {
@@ -113,11 +125,8 @@ export interface ExpenseTrackerService {
   stopShareReceiving(): Promise<Response<null>>;
   startShareDiscovery(): Promise<Response<null>>;
   stopShareDiscovery(): Promise<Response<null>>;
-  sendShareTest(
-    peer: SharePeer,
-    code: string,
-    message: string,
-  ): Promise<Response<ShareSendResult>>;
-  respondShareOffer(offerId: string, accept: boolean): Promise<Response<null>>;
+  sendShareData(peer: SharePeer, code: string): Promise<Response<ShareSendResult>>;
+  respondShareOffer(offerId: string, decision: ShareDecision): Promise<Response<null>>;
+  restoreShareBackup(path: string): Promise<Response<null>>;
   onShareEvent(callback: (event: ShareEvent) => void): Unsubscribe;
 }

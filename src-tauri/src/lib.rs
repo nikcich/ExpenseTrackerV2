@@ -65,7 +65,8 @@ pub fn run() {
             share::share_stop_receiving,
             share::share_start_discovery,
             share::share_stop_discovery,
-            share::share_send_test,
+            share::share_send_data,
+            share::share_restore_backup,
             share::share_respond_offer,
         ])
         .run(tauri::generate_context!())

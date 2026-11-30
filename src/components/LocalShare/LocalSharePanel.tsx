@@ -19,7 +19,6 @@ export const LocalSharePanel = () => {
   const [peers, setPeers] = useState<SharePeer[]>([]);
   const [selectedPeerId, setSelectedPeerId] = useState<string | null>(null);
   const [code, setCode] = useState("");
-  const [message, setMessage] = useState("Hello from the other device 👋");
   const [sendStatus, setSendStatus] = useState<SendStatus>({ kind: "idle" });
   const [error, setError] = useState<string | null>(null);
   const activeRef = useRef({ receiving: false, scanning: false });
@@ -82,27 +81,30 @@ export const LocalSharePanel = () => {
   const send = useCallback(async () => {
     if (!selectedPeer) return;
     setSendStatus({ kind: "sending" });
-    const res = await service.sendShareTest(selectedPeer, code, message);
+    const res = await service.sendShareData(selectedPeer, code);
     if (res.status >= 400 || !res.message) {
       setSendStatus({ kind: "done", text: res.header, tone: "error" });
-    } else if (res.message.accepted) {
-      setSendStatus({ kind: "done", text: `${selectedPeer.name} accepted the message`, tone: "success" });
     } else {
-      setSendStatus({ kind: "done", text: `${selectedPeer.name} declined`, tone: "muted" });
+      setSendStatus({
+        kind: "done",
+        text: res.message.message,
+        tone: res.message.accepted ? "success" : "muted",
+      });
     }
-  }, [service, selectedPeer, code, message]);
+  }, [service, selectedPeer, code]);
 
   return (
     <div className={styles.panel}>
       <div className={styles.panelHeader}>
-        <span className={styles.panelTitle}>Nearby Share (proof of concept)</span>
+        <span className={styles.panelTitle}>Nearby Share</span>
         <SegmentGroup.Root size="sm" value={mode} onValueChange={(e) => setMode(e.value as ShareMode)}>
           <SegmentGroup.Indicator />
           <SegmentGroup.Items items={[{ value: "RECEIVE", label: "Receive" }, { value: "SEND", label: "Send" }]} />
         </SegmentGroup.Root>
       </div>
       <span className={styles.hint}>
-        Pair two devices on the same network with a one-time code, then send an encrypted test message.
+        Send all your data to another device on the same network, paired with a one-time code. The other
+        device chooses to merge it with theirs or replace theirs. Settings and layout stay on each device.
       </span>
 
       {mode === "RECEIVE" ? (
@@ -160,12 +162,8 @@ export const LocalSharePanel = () => {
                   onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
                 />
               </label>
-              <label className={styles.field}>
-                <span className={styles.fieldLabel}>Test message</span>
-                <input className={styles.fieldInput} value={message} onChange={(e) => setMessage(e.target.value)} />
-              </label>
               <button className={styles.primaryBtn} disabled={!canSend} onClick={send}>
-                {sendStatus.kind === "sending" ? "Waiting for the other device…" : "Send"}
+                {sendStatus.kind === "sending" ? "Waiting for the other device…" : "Send my data"}
               </button>
             </div>
           )}

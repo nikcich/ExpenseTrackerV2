@@ -12,7 +12,7 @@ pub struct ExportPayload {
     pub data: Value,
 }
 
-const EXPORT_VERSION: u32 = 1;
+pub const EXPORT_VERSION: u32 = 1;
 
 #[tauri::command]
 pub fn store_set_json_value(

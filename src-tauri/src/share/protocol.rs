@@ -29,13 +29,24 @@ struct Confirm {
     mac: Option<Vec<u8>>,
 }
 
+#[derive(Serialize, Deserialize, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct TransferSummary {
+    pub expenses: usize,
+    pub other_records: usize,
+    pub first_date: Option<String>,
+    pub last_date: Option<String>,
+    pub bytes: u64,
+}
+
 #[derive(Serialize, Deserialize, Debug)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Message {
-    Offer { kind: String, description: String },
+    Offer { summary: TransferSummary },
     Decision { accepted: bool },
-    Payload { message: String },
-    Ack,
+    #[serde(rename_all = "camelCase")]
+    PayloadHeader { total_bytes: u64, chunk_count: u32, hash: String },
+    Done { applied: bool, message: String },
 }
 
 #[derive(Debug)]
@@ -67,10 +78,19 @@ pub struct SecureChannel {
 impl SecureChannel {
     pub async fn send(&mut self, msg: &Message) -> Result<(), String> {
         let plaintext = serde_json::to_vec(msg).map_err(|e| e.to_string())?;
+        self.send_bytes(&plaintext).await
+    }
+
+    pub async fn recv(&mut self) -> Result<Message, String> {
+        let plaintext = self.recv_bytes().await?;
+        serde_json::from_slice(&plaintext).map_err(|e| e.to_string())
+    }
+
+    pub async fn send_bytes(&mut self, plaintext: &[u8]) -> Result<(), String> {
         let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
         let ciphertext = self
             .cipher
-            .encrypt(&nonce, plaintext.as_slice())
+            .encrypt(&nonce, plaintext)
             .map_err(|_| "Encryption failed".to_string())?;
         let mut frame = Vec::with_capacity(NONCE_LEN + ciphertext.len());
         frame.extend_from_slice(&nonce);
@@ -80,7 +100,7 @@ impl SecureChannel {
             .map_err(|e| e.to_string())
     }
 
-    pub async fn recv(&mut self) -> Result<Message, String> {
+    pub async fn recv_bytes(&mut self) -> Result<Vec<u8>, String> {
         let frame = read_frame(&mut self.stream)
             .await
             .map_err(|e| e.to_string())?;
@@ -88,11 +108,9 @@ impl SecureChannel {
             return Err("Malformed frame".to_string());
         }
         let (nonce, ciphertext) = frame.split_at(NONCE_LEN);
-        let plaintext = self
-            .cipher
+        self.cipher
             .decrypt(XNonce::from_slice(nonce), ciphertext)
-            .map_err(|_| "Could not decrypt message".to_string())?;
-        serde_json::from_slice(&plaintext).map_err(|e| e.to_string())
+            .map_err(|_| "Could not decrypt message".to_string())
     }
 }
 
@@ -289,15 +307,20 @@ mod tests {
 
         sender
             .channel
-            .send(&Message::Payload {
+            .send(&Message::Done {
+                applied: true,
                 message: "hello".into(),
             })
             .await
             .unwrap();
         match receiver.channel.recv().await.unwrap() {
-            Message::Payload { message } => assert_eq!(message, "hello"),
+            Message::Done { message, .. } => assert_eq!(message, "hello"),
             other => panic!("unexpected {other:?}"),
         }
+
+        let big = vec![7u8; 300_000];
+        receiver.channel.send_bytes(&big).await.unwrap();
+        assert_eq!(sender.channel.recv_bytes().await.unwrap(), big);
     }
 
     #[tokio::test]

@@ -66,7 +66,7 @@ Existing reusable card components in `src/components/charts/`:
 
 ### Service Layer
 
-- **`ExpenseTrackerService`** interface methods: `getStoreValue`/`setStoreValue`/`onStoreChanged` (the `"store-changed"` event is Tauri-specific; a different backend maps its own change notification here), expense CRUD (`addExpenseManual`, `updateExpense`, `updateBulkExpenses`, `removeExpense`, `removeBulkExpenses`), CSV (`openCsvFromPath`, `parseCsvFromPath`, `saveCsvToPath`, `readTextFile`, `readCsvPreview`, `previewCsvParse`), backup (`exportAllData`, `importAllData`), dialogs (`openFileDialog`, `saveFileDialog`), `revealItemInDir`, `getAppVersion` (`plugin:app|version`), `checkForUpdates`/`installUpdate` (the Tauri updater plugin; `MockService` always reports up-to-date and throws on install).
+- **`ExpenseTrackerService`** interface methods: `getStoreValue`/`setStoreValue`/`onStoreChanged` (the `"store-changed"` event is Tauri-specific; a different backend maps its own change notification here), expense CRUD (`addExpenseManual`, `updateExpense`, `updateBulkExpenses`, `removeExpense`, `removeBulkExpenses`), CSV (`openCsvFromPath`, `parseCsvFromPath`, `saveCsvToPath`, `readTextFile`, `readCsvPreview`, `previewCsvParse`), backup (`exportAllData`, `importAllData`), dialogs (`openFileDialog`, `saveFileDialog`), `revealItemInDir`, `getAppVersion` (`plugin:app|version`), `checkForUpdates`/`installUpdate` (the Tauri updater plugin; `MockService` always reports up-to-date and throws on install). Nearby share: `startShareReceiving`/`stopShareReceiving`, `startShareDiscovery`/`stopShareDiscovery`, `sendShareData`, `respondShareOffer`, `restoreShareBackup`, `onShareEvent` (see "Nearby Share").
 - All methods keep the `Response<T>` envelope (`{ status, header, message }`) so call sites do `res.status >= 400` checks — HTTP-like, backend-agnostic.
 - Store keys, Tauri command strings, and the import-date/export/import shapes are centralized in `src/types/types.ts` (`API` enum, `KnownStoreKeys`, `Response<T>`).
 - To add a new backend: implement `ExpenseTrackerService` and mount `<ExpenseTrackerServiceProvider service={myBackend}>`. If it uses polling/change-notification, `activeService$` handles the store layer re-fetch.
@@ -183,6 +183,14 @@ Use Chakra UI's `<SegmentGroup.Root>` for mode toggle buttons (e.g. MONTHLY/DAIL
 ### Error Handling
 
 Each page route is wrapped in `<ErrorBoundary>` from `react-error-boundary` in `AppRouter.tsx`.
+
+### Nearby Share (device-to-device transfer)
+
+Sends the full dataset to another device on the same network. Rust lives in `src-tauri/src/share/`: `protocol.rs` (length-prefixed frames, SPAKE2 pairing on a 6-digit code, XChaCha20-Poly1305 encrypted channel), `transfer.rs` (build payload from `ExpenseStore`, backup/apply/restore), `merge.rs` (pure merge/replace rules, unit-tested), `mod.rs` (mDNS `_exptracker._tcp` discovery via `mdns-sd`, receive server, Tauri commands, `share-event` events).
+- Flow: receiver starts receiving (shows code) → sender discovers it, enters code, sends an offer with a `TransferSummary` → receiver picks Decline / Merge / Replace all → sender streams the export JSON in 256 KB encrypted chunks with a blake3 hash → receiver backs up its data to `<app data>/share-backups/` (last 5 kept), applies it in one store write, emits `store-changed` per key, and replies with a result message. The "Undo" toast calls `share_restore_backup`.
+- Merge: expenses dedupe on the incoming `id` as-is (never re-hashed, so edited and manual entries don't duplicate); on an id match the receiver's version wins except empty `tags`/`group` are filled from the sender. ID-keyed maps and `custom_csv_definitions` add missing ids, `import_history` is unioned, single configs keep the receiver's. Deleted items can come back (no tombstones).
+- `settings` and `charts_layout` are never sent and never overwritten (`LOCAL_ONLY_KEYS`).
+- UI: `LocalSharePanel` (Data page, stops receiving/scanning on unmount) and `IncomingShareOffers` (mounted once in `AppRouter`, outside the router, so offers survive navigation). `MockService` reports the feature unavailable.
 
 ### Rust Backend
 
