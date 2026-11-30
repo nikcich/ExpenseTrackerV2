@@ -14,10 +14,9 @@ services:
     volumes:
       - expense-data:/data
 
-    # Nearby Share: device discovery uses mDNS, which needs the host network.
-    # Works on Linux hosts only (not Docker Desktop on macOS/Windows). If you
-    # use it, remove `ports` above and keep PORT as the listening port.
-    # network_mode: host
+    # Nearby Share (finding other devices) does not work from this file: on
+    # Docker's default bridge network, mDNS announcements never reach your LAN.
+    # On a Linux host, use docker-compose.nearby-share.yml instead.
 
 volumes:
   expense-data:
