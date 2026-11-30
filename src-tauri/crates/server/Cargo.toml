@@ -1,0 +1,12 @@
+[package]
+name = "expense_server"
+version = "0.1.6"
+description = "Hosted web server for Expense Tracker"
+edition = "2021"
+
+[[bin]]
+name = "expense-tracker-server"
+path = "src/main.rs"
+
+[dependencies]
+expense_core = { path = "../core" }

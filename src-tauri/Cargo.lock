@@ -1177,7 +1177,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "expense_tracker"
+name = "expense_core"
 version = "0.1.6"
 dependencies = [
  "blake3",
@@ -1194,6 +1194,23 @@ dependencies = [
  "serde",
  "serde_json",
  "spake2",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
+name = "expense_server"
+version = "0.1.6"
+dependencies = [
+ "expense_core",
+]
+
+[[package]]
+name = "expense_tracker"
+version = "0.1.6"
+dependencies = [
+ "expense_core",
+ "serde_json",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
@@ -1201,7 +1218,6 @@ dependencies = [
  "tauri-plugin-process",
  "tauri-plugin-store",
  "tauri-plugin-updater",
- "tempfile",
  "tokio",
 ]
 

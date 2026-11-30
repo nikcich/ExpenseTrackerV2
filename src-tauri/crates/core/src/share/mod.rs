@@ -2,6 +2,8 @@ mod merge;
 mod protocol;
 mod transfer;
 
+pub use transfer::ReceiveDecision;
+
 use crate::model::response::Response;
 use chacha20poly1305::aead::rand_core::RngCore;
 use chacha20poly1305::aead::OsRng;
@@ -12,14 +14,12 @@ use std::collections::HashMap;
 use std::net::IpAddr;
 use std::sync::Mutex;
 use std::time::Duration;
-use tauri::async_runtime::JoinHandle;
-use tauri::{AppHandle, Emitter, Manager};
+use crate::host::HostRef;
+use tokio::task::JoinHandle;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::oneshot;
 use tokio::time::timeout;
-use transfer::{ReceiveDecision, CHUNK_BYTES, MAX_PAYLOAD_BYTES};
-
-const SHARE_EVENT: &str = "share-event";
+use transfer::{CHUNK_BYTES, MAX_PAYLOAD_BYTES};
 
 enum Received {
     Applied(transfer::Applied),
@@ -90,14 +90,16 @@ struct SendResult {
     message: String,
 }
 
-pub fn backup_before_import(app: &AppHandle) -> Result<String, String> {
+pub fn backup_before_import(app: &HostRef) -> Result<String, String> {
     let path = transfer::backup_current(app, transfer::BackupReason::Import)?;
     emit(app, ShareEvent::BackupsChanged);
     Ok(path)
 }
 
-fn emit(app: &AppHandle, event: ShareEvent) {
-    let _ = app.emit(SHARE_EVENT, event);
+fn emit(app: &HostRef, event: ShareEvent) {
+    if let Ok(value) = serde_json::to_value(event) {
+        app.emit_share_event(value);
+    }
 }
 
 fn device_name() -> String {
@@ -146,10 +148,9 @@ fn stop_receive_session(state: &ShareState) {
     }
 }
 
-#[tauri::command]
-pub async fn share_start_receiving(app: AppHandle) -> Response {
-    let state = app.state::<ShareState>();
-    stop_receive_session(&state);
+pub async fn share_start_receiving(app: &HostRef) -> Response {
+    let state = app.share_state();
+    stop_receive_session(state);
 
     let listener = match TcpListener::bind("0.0.0.0:0").await {
         Ok(l) => l,
@@ -170,7 +171,7 @@ pub async fn share_start_receiving(app: AppHandle) -> Response {
         .map_err(|e| e.to_string())
         .and_then(|info| {
             let fullname = info.get_fullname().to_string();
-            with_daemon(&state, |d| d.register(info).map_err(|e| e.to_string()))?;
+            with_daemon(state, |d| d.register(info).map_err(|e| e.to_string()))?;
             Ok(fullname)
         });
     let fullname = match registered {
@@ -178,7 +179,7 @@ pub async fn share_start_receiving(app: AppHandle) -> Response {
         Err(e) => return Response::err(format!("Could not advertise on the network: {e}"), Option::<()>::None),
     };
 
-    let task = tauri::async_runtime::spawn(accept_loop(app.clone(), listener, code.clone(), name.clone()));
+    let task = app.runtime().spawn(accept_loop(app.clone(), listener, code.clone(), name.clone()));
     if let Ok(mut guard) = state.receive.lock() {
         *guard = Some(ReceiveSession { fullname, task });
     }
@@ -189,29 +190,27 @@ pub async fn share_start_receiving(app: AppHandle) -> Response {
     )
 }
 
-#[tauri::command]
-pub fn share_stop_receiving(app: AppHandle) -> Response {
-    stop_receive_session(&app.state::<ShareState>());
+pub fn share_stop_receiving(app: &HostRef) -> Response {
+    stop_receive_session(app.share_state());
     Response::ok("Stopped receiving".to_string(), Option::<()>::None)
 }
 
-#[tauri::command]
-pub fn share_start_discovery(app: AppHandle) -> Response {
-    let state = app.state::<ShareState>();
+pub fn share_start_discovery(app: &HostRef) -> Response {
+    let state = app.share_state();
     if let Ok(mut guard) = state.browse.lock() {
         if let Some(task) = guard.take() {
             task.abort();
         }
     }
-    let _ = with_daemon(&state, |d| d.stop_browse(SERVICE_TYPE).map_err(|e| e.to_string()));
+    let _ = with_daemon(state, |d| d.stop_browse(SERVICE_TYPE).map_err(|e| e.to_string()));
 
-    let events = match with_daemon(&state, |d| d.browse(SERVICE_TYPE).map_err(|e| e.to_string())) {
+    let events = match with_daemon(state, |d| d.browse(SERVICE_TYPE).map_err(|e| e.to_string())) {
         Ok(rx) => rx,
         Err(e) => return Response::err(format!("Could not scan the network: {e}"), Option::<()>::None),
     };
 
     let app_handle = app.clone();
-    let task = tauri::async_runtime::spawn(async move {
+    let task = app.runtime().spawn(async move {
         while let Ok(event) = events.recv_async().await {
             match event {
                 ServiceEvent::ServiceResolved(info) => {
@@ -251,9 +250,8 @@ pub fn share_start_discovery(app: AppHandle) -> Response {
     Response::ok("Scanning".to_string(), Option::<()>::None)
 }
 
-#[tauri::command]
-pub fn share_stop_discovery(app: AppHandle) -> Response {
-    let state = app.state::<ShareState>();
+pub fn share_stop_discovery(app: &HostRef) -> Response {
+    let state = app.share_state();
     if let Ok(mut guard) = state.browse.lock() {
         if let Some(task) = guard.take() {
             task.abort();
@@ -267,9 +265,8 @@ pub fn share_stop_discovery(app: AppHandle) -> Response {
     Response::ok("Stopped scanning".to_string(), Option::<()>::None)
 }
 
-#[tauri::command]
-pub fn share_respond_offer(app: AppHandle, offer_id: String, decision: ReceiveDecision) -> Response {
-    let state = app.state::<ShareState>();
+pub fn share_respond_offer(app: &HostRef, offer_id: String, decision: ReceiveDecision) -> Response {
+    let state = app.share_state();
     let sender = state.pending.lock().ok().and_then(|mut p| p.remove(&offer_id));
     match sender.map(|tx| tx.send(decision)) {
         Some(Ok(())) => Response::ok("Response sent".to_string(), Option::<()>::None),
@@ -277,9 +274,8 @@ pub fn share_respond_offer(app: AppHandle, offer_id: String, decision: ReceiveDe
     }
 }
 
-#[tauri::command]
-pub async fn share_send_data(app: AppHandle, peer: SharePeer, code: String) -> Response {
-    match send_data(&app, &peer, code.trim()).await {
+pub async fn share_send_data(app: &HostRef, peer: SharePeer, code: String) -> Response {
+    match send_data(app, &peer, code.trim()).await {
         Ok(result) => Response::ok(
             if result.accepted { "Accepted" } else { "Declined" }.to_string(),
             result,
@@ -288,7 +284,6 @@ pub async fn share_send_data(app: AppHandle, peer: SharePeer, code: String) -> R
     }
 }
 
-#[tauri::command]
 pub async fn share_test_connection(peer: SharePeer, code: String) -> Response {
     match test_connection(&peer, code.trim()).await {
         Ok(result) => Response::ok("Connected".to_string(), result),
@@ -296,27 +291,25 @@ pub async fn share_test_connection(peer: SharePeer, code: String) -> Response {
     }
 }
 
-#[tauri::command]
-pub fn share_list_backups(app: AppHandle) -> Response {
-    match transfer::list_backups(&app) {
+pub fn share_list_backups(app: &HostRef) -> Response {
+    match transfer::list_backups(app) {
         Ok(backups) => Response::ok("Backups".to_string(), backups),
         Err(e) => Response::err(e, Option::<()>::None),
     }
 }
 
-#[tauri::command]
-pub fn share_restore_backup(app: AppHandle, path: String) -> Response {
-    match transfer::restore_backup(&app, &path) {
+pub fn share_restore_backup(app: &HostRef, path: String) -> Response {
+    match transfer::restore_backup(app, &path) {
         Ok(()) => {
-            emit(&app, ShareEvent::BackupsChanged);
+            emit(app, ShareEvent::BackupsChanged);
             Response::ok("Restored previous data".to_string(), Option::<()>::None)
         }
         Err(e) => Response::err(e, Option::<()>::None),
     }
 }
 
-fn is_own_instance(app: &AppHandle, fullname: &str) -> bool {
-    app.state::<ShareState>()
+fn is_own_instance(app: &HostRef, fullname: &str) -> bool {
+    app.share_state()
         .receive
         .lock()
         .ok()
@@ -362,7 +355,7 @@ async fn test_connection(peer: &SharePeer, code: &str) -> Result<SendResult, Str
     }
 }
 
-async fn send_data(app: &AppHandle, peer: &SharePeer, code: &str) -> Result<SendResult, String> {
+async fn send_data(app: &HostRef, peer: &SharePeer, code: &str) -> Result<SendResult, String> {
     let outgoing = transfer::build_outgoing(app)?;
     let mut paired = connect_and_pair(peer, code).await?;
 
@@ -414,11 +407,11 @@ async fn send_data(app: &AppHandle, peer: &SharePeer, code: &str) -> Result<Send
     }
 }
 
-async fn accept_loop(app: AppHandle, listener: TcpListener, code: String, my_name: String) {
+async fn accept_loop(app: HostRef, listener: TcpListener, code: String, my_name: String) {
     let mut wrong_codes = 0;
     loop {
         let Ok((stream, _)) = listener.accept().await else { continue };
-        let connection = tauri::async_runtime::spawn({
+        let connection = app.runtime().spawn({
             let app = app.clone();
             let code = code.clone();
             let my_name = my_name.clone();
@@ -434,8 +427,8 @@ async fn accept_loop(app: AppHandle, listener: TcpListener, code: String, my_nam
                     },
                 );
                 let app_handle = app.clone();
-                tauri::async_runtime::spawn(async move {
-                    stop_receive_session(&app_handle.state::<ShareState>());
+                app.runtime().spawn(async move {
+                    stop_receive_session(app_handle.share_state());
                 });
                 return;
             }
@@ -444,7 +437,7 @@ async fn accept_loop(app: AppHandle, listener: TcpListener, code: String, my_nam
 }
 
 async fn handle_connection(
-    app: &AppHandle,
+    app: &HostRef,
     stream: TcpStream,
     code: &str,
     my_name: &str,
@@ -465,7 +458,7 @@ async fn handle_connection(
 
     let offer_id = random_hex(8);
     let (tx, rx) = oneshot::channel();
-    if let Ok(mut pending) = app.state::<ShareState>().pending.lock() {
+    if let Ok(mut pending) = app.share_state().pending.lock() {
         pending.insert(offer_id.clone(), tx);
     }
     emit(
@@ -480,7 +473,7 @@ async fn handle_connection(
     let decision = match timeout(DECISION_TIMEOUT, rx).await {
         Ok(Ok(decision)) => decision,
         _ => {
-            if let Ok(mut pending) = app.state::<ShareState>().pending.lock() {
+            if let Ok(mut pending) = app.share_state().pending.lock() {
                 pending.remove(&offer_id);
             }
             emit(app, ShareEvent::OfferExpired { offer_id: offer_id.clone() });
