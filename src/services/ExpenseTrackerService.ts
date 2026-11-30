@@ -75,6 +75,7 @@ export type ShareEvent =
   | { type: "offerExpired"; offerId: string }
   | { type: "applied"; offerId: string; fromName: string; message: string; backupPath: string }
   | { type: "transferFailed"; offerId: string; fromName: string; reason: string }
+  | { type: "pinged"; fromName: string }
   | { type: "receiveStopped"; reason: string };
 
 export interface ExpenseTrackerService {
@@ -126,6 +127,7 @@ export interface ExpenseTrackerService {
   startShareDiscovery(): Promise<Response<null>>;
   stopShareDiscovery(): Promise<Response<null>>;
   sendShareData(peer: SharePeer, code: string): Promise<Response<ShareSendResult>>;
+  testShareConnection(peer: SharePeer, code: string): Promise<Response<ShareSendResult>>;
   respondShareOffer(offerId: string, decision: ShareDecision): Promise<Response<null>>;
   restoreShareBackup(path: string): Promise<Response<null>>;
   onShareEvent(callback: (event: ShareEvent) => void): Unsubscribe;

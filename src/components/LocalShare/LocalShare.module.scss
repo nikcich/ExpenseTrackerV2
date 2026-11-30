@@ -48,9 +48,14 @@
   transition: all 0.15s ease;
   white-space: nowrap;
 
-  &:hover {
+  &:hover:not(:disabled) {
     border-color: var(--fg-muted);
     color: var(--fg-default);
+  }
+
+  &:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
   }
 }
 
@@ -165,7 +170,7 @@
 
 .sendForm {
   display: grid;
-  grid-template-columns: 8rem auto;
+  grid-template-columns: 8rem auto auto;
   gap: 0.75rem;
   align-items: end;
 }

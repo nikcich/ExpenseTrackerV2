@@ -63,6 +63,8 @@ enum ShareEvent {
     Applied { offer_id: String, from_name: String, message: String, backup_path: String },
     #[serde(rename_all = "camelCase")]
     TransferFailed { offer_id: String, from_name: String, reason: String },
+    #[serde(rename_all = "camelCase")]
+    Pinged { from_name: String },
     ReceiveStopped { reason: String },
 }
 
@@ -273,6 +275,14 @@ pub async fn share_send_data(app: AppHandle, peer: SharePeer, code: String) -> R
 }
 
 #[tauri::command]
+pub async fn share_test_connection(peer: SharePeer, code: String) -> Response {
+    match test_connection(&peer, code.trim()).await {
+        Ok(result) => Response::ok("Connected".to_string(), result),
+        Err(e) => Response::err(e, Option::<()>::None),
+    }
+}
+
+#[tauri::command]
 pub fn share_restore_backup(app: AppHandle, path: String) -> Response {
     match transfer::restore_backup(&app, &path) {
         Ok(()) => Response::ok("Restored previous data".to_string(), Option::<()>::None),
@@ -302,16 +312,34 @@ async fn connect_any(peer: &SharePeer) -> Result<TcpStream, String> {
     Err(format!("Could not reach {}: {last_err}", peer.name))
 }
 
-async fn send_data(app: &AppHandle, peer: &SharePeer, code: &str) -> Result<SendResult, String> {
-    let outgoing = transfer::build_outgoing(app)?;
+async fn connect_and_pair(peer: &SharePeer, code: &str) -> Result<protocol::Paired, String> {
     let stream = connect_any(peer).await?;
-    let mut paired = timeout(HANDSHAKE_TIMEOUT, pair_as_sender(stream, code, &device_name()))
+    timeout(HANDSHAKE_TIMEOUT, pair_as_sender(stream, code, &device_name()))
         .await
         .map_err(|_| "Pairing timed out".to_string())?
         .map_err(|e| match e {
             HandshakeError::WrongCode => "Wrong code — check the code shown on the other device".to_string(),
             other => format!("Pairing failed: {other}"),
-        })?;
+        })
+}
+
+async fn test_connection(peer: &SharePeer, code: &str) -> Result<SendResult, String> {
+    let mut paired = connect_and_pair(peer, code).await?;
+    paired.channel.send(&Message::Ping).await?;
+    match timeout(TRANSFER_TIMEOUT, paired.channel.recv()).await {
+        Ok(Ok(Message::Pong)) => Ok(SendResult {
+            accepted: true,
+            message: format!("Connected to {} — code verified and the channel is encrypted", paired.peer_name),
+        }),
+        Ok(Ok(other)) => Err(format!("Unexpected reply: {other:?}")),
+        Ok(Err(e)) => Err(e),
+        Err(_) => Err("The other device didn't answer the test".to_string()),
+    }
+}
+
+async fn send_data(app: &AppHandle, peer: &SharePeer, code: &str) -> Result<SendResult, String> {
+    let outgoing = transfer::build_outgoing(app)?;
+    let mut paired = connect_and_pair(peer, code).await?;
 
     paired
         .channel
@@ -399,6 +427,11 @@ async fn handle_connection(
 
     let summary = match timeout(TRANSFER_TIMEOUT, paired.channel.recv()).await {
         Ok(Ok(Message::Offer { summary })) => summary,
+        Ok(Ok(Message::Ping)) => {
+            paired.channel.send(&Message::Pong).await.map_err(HandshakeError::Other)?;
+            emit(app, ShareEvent::Pinged { from_name: paired.peer_name });
+            return Ok(());
+        }
         _ => return Err(HandshakeError::Other("Expected an offer".to_string())),
     };
 

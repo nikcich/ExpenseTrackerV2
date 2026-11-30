@@ -20,6 +20,7 @@ export enum API {
   ShareStartDiscovery = "share_start_discovery",
   ShareStopDiscovery = "share_stop_discovery",
   ShareSendData = "share_send_data",
+  ShareTestConnection = "share_test_connection",
   ShareRestoreBackup = "share_restore_backup",
   ShareRespondOffer = "share_respond_offer",
 }

@@ -198,6 +198,10 @@ export class TauriService implements ExpenseTrackerService {
     return await invoke<Response<ShareSendResult>>(API.ShareSendData, { peer, code });
   }
 
+  async testShareConnection(peer: SharePeer, code: string): Promise<Response<ShareSendResult>> {
+    return await invoke<Response<ShareSendResult>>(API.ShareTestConnection, { peer, code });
+  }
+
   async respondShareOffer(offerId: string, decision: ShareDecision): Promise<Response<null>> {
     return await invoke<Response<null>>(API.ShareRespondOffer, { offerId, decision });
   }

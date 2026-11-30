@@ -47,6 +47,8 @@ pub enum Message {
     #[serde(rename_all = "camelCase")]
     PayloadHeader { total_bytes: u64, chunk_count: u32, hash: String },
     Done { applied: bool, message: String },
+    Ping,
+    Pong,
 }
 
 #[derive(Debug)]

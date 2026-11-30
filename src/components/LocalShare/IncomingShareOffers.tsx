@@ -79,6 +79,13 @@ export const IncomingShareOffers = () => {
               type: "error",
             });
             break;
+          case "pinged":
+            toaster.create({
+              title: `Connection test from ${event.fromName}`,
+              description: "Pairing worked. No data was sent.",
+              type: "info",
+            });
+            break;
           case "receiveStopped":
             toaster.create({ title: "Nearby share stopped", description: event.reason, type: "warning" });
             break;

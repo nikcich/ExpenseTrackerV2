@@ -208,6 +208,10 @@ export class MockService implements ExpenseTrackerService {
     return error(SHARE_UNAVAILABLE, 501);
   }
 
+  async testShareConnection(_peer: SharePeer, _code: string): Promise<Response<ShareSendResult>> {
+    return error(SHARE_UNAVAILABLE, 501);
+  }
+
   async respondShareOffer(_offerId: string, _decision: ShareDecision): Promise<Response<null>> {
     return error(SHARE_UNAVAILABLE, 501);
   }

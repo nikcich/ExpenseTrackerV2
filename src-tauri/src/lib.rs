@@ -66,6 +66,7 @@ pub fn run() {
             share::share_start_discovery,
             share::share_stop_discovery,
             share::share_send_data,
+            share::share_test_connection,
             share::share_restore_backup,
             share::share_respond_offer,
         ])

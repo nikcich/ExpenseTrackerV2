@@ -8,7 +8,7 @@ type ShareMode = "RECEIVE" | "SEND";
 
 type SendStatus =
   | { kind: "idle" }
-  | { kind: "sending" }
+  | { kind: "busy"; action: "send" | "test" }
   | { kind: "done"; text: string; tone: "success" | "error" | "muted" };
 
 export const LocalSharePanel = () => {
@@ -76,11 +76,22 @@ export const LocalSharePanel = () => {
   }, [service, scanning]);
 
   const selectedPeer = peers.find((p) => p.id === selectedPeerId) ?? null;
-  const canSend = selectedPeer !== null && /^\d{6}$/.test(code.trim()) && sendStatus.kind !== "sending";
+  const canSend = selectedPeer !== null && /^\d{6}$/.test(code.trim()) && sendStatus.kind !== "busy";
+
+  const testConnection = useCallback(async () => {
+    if (!selectedPeer) return;
+    setSendStatus({ kind: "busy", action: "test" });
+    const res = await service.testShareConnection(selectedPeer, code);
+    setSendStatus(
+      res.status >= 400 || !res.message
+        ? { kind: "done", text: res.header, tone: "error" }
+        : { kind: "done", text: res.message.message, tone: "success" },
+    );
+  }, [service, selectedPeer, code]);
 
   const send = useCallback(async () => {
     if (!selectedPeer) return;
-    setSendStatus({ kind: "sending" });
+    setSendStatus({ kind: "busy", action: "send" });
     const res = await service.sendShareData(selectedPeer, code);
     if (res.status >= 400 || !res.message) {
       setSendStatus({ kind: "done", text: res.header, tone: "error" });
@@ -162,8 +173,13 @@ export const LocalSharePanel = () => {
                   onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
                 />
               </label>
+              <button className={styles.btn} disabled={!canSend} onClick={testConnection}>
+                {sendStatus.kind === "busy" && sendStatus.action === "test" ? "Testing…" : "Test connection"}
+              </button>
               <button className={styles.primaryBtn} disabled={!canSend} onClick={send}>
-                {sendStatus.kind === "sending" ? "Waiting for the other device…" : "Send my data"}
+                {sendStatus.kind === "busy" && sendStatus.action === "send"
+                  ? "Waiting for the other device…"
+                  : "Send my data"}
               </button>
             </div>
           )}
