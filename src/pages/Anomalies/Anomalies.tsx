@@ -125,7 +125,7 @@ export function Anomalies() {
   };
 
   return (
-    <GenericPage title="Anomalies" hasRange={false} needsData={false}>
+    <GenericPage title="Anomalies" hasRange={false}>
       <div className={styles.page}>
         <div className={styles.headerCard}>
           <div className={styles.stat}>

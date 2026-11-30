@@ -401,9 +401,18 @@ export const BrushScrubber: React.FC<BrushScrubberProps> = ({
     return () => sub.unsubscribe();
   }, [expenses, income, savings, importHistory, width, height, viewDomain, snappedExtent]);
 
+  const isEmpty = snappedExtent === null;
+
   return (
     <div
-      style={{ width: "100%", display: "flex", alignItems: "flex-start", gap: 4 }}
+      aria-hidden={isEmpty}
+      style={{
+        width: "100%",
+        display: "flex",
+        alignItems: "flex-start",
+        gap: 4,
+        ...(isEmpty && { height: 0, overflow: "hidden", visibility: "hidden" }),
+      }}
     >
       <button
         style={{ ...btnBase, opacity: isZoomed ? 1 : 0.25 }}

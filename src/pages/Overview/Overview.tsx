@@ -18,6 +18,8 @@ import { setNavFilter } from "@/store/NavFilterStore";
 import { categoryRule, emptyGroupRule, dateRangeRules, periodDateRange } from "@/utils/custom-filter";
 import { Pages } from "@/types/routes";
 import { useNavigate } from "react-router-dom";
+import { FiInbox } from "react-icons/fi";
+import { EmptyState } from "@/components/ui/empty-state";
 import styles from "./Overview.module.scss";
 
 function endOfMonth(target: Date): Date {
@@ -276,6 +278,18 @@ function OverviewContent() {
     },
     [mode, periods, index, navigate, formatPeriodLabel]
   );
+
+  if (!allExpenses || allExpenses.length === 0) {
+    return (
+      <div className={styles.page}>
+        <EmptyState
+          icon={<FiInbox />}
+          title="No data yet"
+          description="Import a CSV file or create an expense manually to populate your overview."
+        />
+      </div>
+    );
+  }
 
   return (
     <div className={styles.page}>

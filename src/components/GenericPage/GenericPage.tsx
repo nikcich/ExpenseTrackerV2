@@ -4,9 +4,12 @@ import { JSX, useEffect, useMemo, useState } from "react";
 import { useDebouncedBrushRange, setInstantBrushRange } from "@/store/store";
 import { format } from "date-fns";
 import {
+  useExpenses,
   useFilteredExpenses,
   useFilteredIncome,
   useFilteredSavings,
+  useIncome,
+  useSavings,
 } from "@/hooks/expenses";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FaXmark } from "react-icons/fa6";
@@ -15,24 +18,18 @@ import { FiInbox } from "react-icons/fi";
 
 const LOADING_DURATION_MS = 100;
 
-const useHasDisplayData = () => {
+const useHasDisplayData = (withinRange: boolean): boolean => {
   const filteredExpenses = useFilteredExpenses();
   const filteredIncome = useFilteredIncome();
   const filteredSavings = useFilteredSavings();
+  const expenses = useExpenses();
+  const income = useIncome();
+  const savings = useSavings();
 
-  const hasExpenses = useMemo(() => {
-    return filteredExpenses.length > 0;
-  }, [filteredExpenses]);
-
-  const hasIncome = useMemo(() => {
-    return filteredIncome.length > 0;
-  }, [filteredIncome]);
-
-  const hasSavings = useMemo(() => {
-    return filteredSavings.length > 0;
-  }, [filteredSavings]);
-
-  return hasExpenses || hasIncome || hasSavings;
+  if (withinRange) {
+    return filteredExpenses.length > 0 || filteredIncome.length > 0 || filteredSavings.length > 0;
+  }
+  return expenses.length > 0 || income.length > 0 || savings.length > 0;
 };
 
 const useInitialLoading = () => {
@@ -63,6 +60,11 @@ const emptyStateConfig: Record<string, { title: string; description: string }> =
       description:
         "Add an assets/debts snapshot to start tracking your net worth here.",
     },
+    "/anomalies": {
+      title: "No expenses yet",
+      description:
+        "Import a CSV file or create an expense manually so unusual spending can be detected.",
+    },
     "/rsu": {
       title: "No RSU vests yet",
       description: "Add a vest event to start tracking your RSU holdings here.",
@@ -87,7 +89,7 @@ export const GenericPage = ({
   needsData?: boolean;
 }) => {
   const [range] = useDebouncedBrushRange();
-  const hasDisplayData = useHasDisplayData();
+  const hasDisplayData = useHasDisplayData(hasRange);
   const initialLoading = useInitialLoading();
   const location = useLocation();
 
