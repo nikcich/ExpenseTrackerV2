@@ -1,0 +1,24 @@
+{
+  "name": "expense-tracker-demo-video",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "capture": "node capture/record.mjs",
+    "studio": "remotion studio src/index.ts",
+    "render": "remotion render src/index.ts DemoVideo out/demo.mp4",
+    "video": "npm run capture && npm run render"
+  },
+  "devDependencies": {
+    "@remotion/cli": "^4.0.548",
+    "@remotion/google-fonts": "^4.0.548",
+    "@types/react": "^19.3.3",
+    "playwright": "^1.65.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "remotion": "^4.0.548",
+    "typescript": "^7.0.2"
+  },
+  "allowScripts": {
+    "esbuild@0.28.1": true
+  }
+}
