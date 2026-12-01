@@ -1,8 +1,7 @@
-use crate::api::events::notify_store_changed;
 use crate::model::response::{Response, Status};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use crate::host::HostRef;
+use crate::host::Scope;
 
 #[derive(Serialize, Deserialize)]
 pub struct ExportPayload {
@@ -12,10 +11,10 @@ pub struct ExportPayload {
 
 pub const EXPORT_VERSION: u32 = 1;
 
-pub fn store_set_json_value(host: &HostRef, key: String, value: Value) -> Response {
-    match host.store().set_json_value(&key, value) {
+pub fn store_set_json_value(scope: &Scope, key: String, value: Value) -> Response {
+    match scope.store().set_json_value(&key, value) {
         Ok(_) => {
-            notify_store_changed(&**host, &key);
+            scope.notify(&key);
             Response::ok("Value saved".to_string(), Option::<String>::None)
         }
         Err(e) => Response::err(
@@ -25,8 +24,8 @@ pub fn store_set_json_value(host: &HostRef, key: String, value: Value) -> Respon
     }
 }
 
-pub fn store_get_json_value(host: &HostRef, key: String) -> Response {
-    match host.store().get_json_value(&key) {
+pub fn store_get_json_value(scope: &Scope, key: String) -> Response {
+    match scope.store().get_json_value(&key) {
         Ok(Some(val)) => Response::ok("Value retrieved".to_string(), Some(val)),
         Ok(None) => Response::new(
             Status::NotFound,
@@ -37,8 +36,8 @@ pub fn store_get_json_value(host: &HostRef, key: String) -> Response {
     }
 }
 
-pub fn export_all_data(host: &HostRef) -> Response {
-    let data = host.store().get_all_store_data();
+pub fn export_all_data(scope: &Scope) -> Response {
+    let data = scope.store().get_all_store_data();
     let payload = ExportPayload {
         version: EXPORT_VERSION,
         data,
@@ -46,7 +45,7 @@ pub fn export_all_data(host: &HostRef) -> Response {
     Response::ok("Data exported".to_string(), Some(payload))
 }
 
-pub fn import_all_data(host: &HostRef, data: Value) -> Response {
+pub fn import_all_data(scope: &Scope, data: Value) -> Response {
     let imported: ExportPayload = match serde_json::from_value(data) {
         Ok(v) => v,
         Err(e) => {
@@ -67,7 +66,7 @@ pub fn import_all_data(host: &HostRef, data: Value) -> Response {
         );
     }
 
-    let backup_path = match crate::share::backup_before_import(host) {
+    let backup_path = match crate::share::backup_before_import(scope) {
         Ok(path) => path,
         Err(e) => {
             return Response::err(
@@ -81,13 +80,13 @@ pub fn import_all_data(host: &HostRef, data: Value) -> Response {
         let keys: Vec<String> = obj.keys().cloned().collect();
         for key in &keys {
             if let Some(value) = obj.get(key) {
-                if let Err(e) = host.store().set_json_value(key, value.clone()) {
+                if let Err(e) = scope.store().set_json_value(key, value.clone()) {
                     return Response::err(
                         format!("Failed to import key '{}': {}", key, e),
                         Option::<Value>::None,
                     );
                 }
-                notify_store_changed(&**host, key);
+                scope.notify(key);
             }
         }
     }

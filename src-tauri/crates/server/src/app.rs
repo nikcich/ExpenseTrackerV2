@@ -174,7 +174,13 @@ async fn version() -> Json<Value> {
     Json(json!({ "version": crate::config::app_version() }))
 }
 
-async fn invoke(State(state): State<AppState>, Path(command): Path<String>, body: Bytes) -> Response {
+async fn invoke(
+    State(state): State<AppState>,
+    Path(command): Path<String>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    let profile = headers.get("x-profile").and_then(|v| v.to_str().ok());
     let args: Value = if body.iter().all(u8::is_ascii_whitespace) {
         json!({})
     } else {
@@ -186,7 +192,7 @@ async fn invoke(State(state): State<AppState>, Path(command): Path<String>, body
             }
         }
     };
-    match dispatch(&state.host, &command, &args).await {
+    match dispatch(&state.host, profile, &command, &args).await {
         Some(response) => Json(response).into_response(),
         None => (StatusCode::NOT_FOUND, Json(json!({ "error": format!("Unknown command: {command}") })))
             .into_response(),
@@ -245,7 +251,9 @@ async fn events(State(state): State<AppState>) -> Sse<impl tokio_stream::Stream<
     let stream = BroadcastStream::new(state.web.subscribe()).filter_map(|event| {
         let event = event.ok()?;
         let sse = match event {
-            ServerEvent::StoreChanged(key) => Event::default().event("store-changed").json_data(json!({ "key": key })),
+            ServerEvent::StoreChanged { profile, key } => Event::default()
+                .event("store-changed")
+                .json_data(json!({ "profile": profile, "key": key })),
             ServerEvent::Share(value) => Event::default().event("share-event").json_data(value),
         };
         sse.ok().map(Ok)
@@ -362,7 +370,7 @@ mod tests {
     fn fixture_reload(f: &Fixture) -> Option<Value> {
         let kv = expense_core::store::kv::FileKv::open(f.state.web.app_data_dir_for_tests().join("store.json")).unwrap();
         use expense_core::store::kv::KvStore;
-        kv.get("store_data").and_then(|d| d.get("budgets").cloned())
+        kv.get("profile:default").and_then(|d| d.get("budgets").cloned())
     }
 
     #[tokio::test]
@@ -418,6 +426,56 @@ mod tests {
         req.headers_mut().insert(header::ORIGIN, HeaderValue::from_static("https://evil.example"));
         let (status, _, _) = send(&f.app, req).await;
         assert_eq!(status, StatusCode::FORBIDDEN);
+    }
+
+    fn with_profile(mut req: HttpRequest<Body>, profile: &str) -> HttpRequest<Body> {
+        req.headers_mut().insert("x-profile", HeaderValue::from_str(profile).unwrap());
+        req
+    }
+
+    #[tokio::test]
+    async fn the_profile_header_selects_which_data_you_see() {
+        let f = fixture(false);
+        let (_, _, created) = send(&f.app, post_json("/api/invoke/profile_create", json!({"name": "Mom"}), None)).await;
+        let mom = created["message"]["id"].as_str().unwrap().to_string();
+
+        send(&f.app, post_json("/api/invoke/store_set_json_value", json!({"key": "budgets", "value": ["dad"]}), None)).await;
+        send(
+            &f.app,
+            with_profile(post_json("/api/invoke/store_set_json_value", json!({"key": "budgets", "value": ["mom"]}), None), &mom),
+        )
+        .await;
+
+        let (_, _, dad) = send(&f.app, post_json("/api/invoke/store_get_json_value", json!({"key": "budgets"}), None)).await;
+        let (_, _, mom_value) = send(
+            &f.app,
+            with_profile(post_json("/api/invoke/store_get_json_value", json!({"key": "budgets"}), None), &mom),
+        )
+        .await;
+        assert_eq!(dad["message"], json!(["dad"]));
+        assert_eq!(mom_value["message"], json!(["mom"]));
+
+        let (status, _, ghost) = send(
+            &f.app,
+            with_profile(post_json("/api/invoke/store_get_json_value", json!({"key": "budgets"}), None), "ghost"),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(ghost["status"], 404);
+    }
+
+    #[tokio::test]
+    async fn profile_and_migration_commands_need_a_login() {
+        let f = fixture(true);
+        for command in ["profiles_list", "profile_create", "legacy_data_state", "legacy_data_migrate"] {
+            let (status, _, _) = send(&f.app, post_json(&format!("/api/invoke/{command}"), json!({}), None)).await;
+            assert_eq!(status, StatusCode::UNAUTHORIZED, "{command}");
+        }
+        let cookie = login_cookie(&f.app).await;
+        let (_, _, list) = send(&f.app, post_json("/api/invoke/profiles_list", json!({}), Some(&cookie))).await;
+        assert_eq!(list["message"]["profiles"][0]["id"], "default");
+        let (_, _, legacy) = send(&f.app, post_json("/api/invoke/legacy_data_state", json!({}), Some(&cookie))).await;
+        assert_eq!(legacy["message"]["present"], false);
     }
 
     #[tokio::test]

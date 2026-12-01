@@ -1,12 +1,11 @@
 use super::merge;
 use super::protocol::TransferSummary;
-use crate::api::events::notify_store_changed;
 use crate::api::store::{ExportPayload, EXPORT_VERSION};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
-use crate::host::HostRef;
+use crate::host::Scope;
 
 pub const CHUNK_BYTES: usize = 256 * 1024;
 pub const MAX_PAYLOAD_BYTES: u64 = 512 * 1024 * 1024;
@@ -35,6 +34,7 @@ pub enum BackupReason {
     Replace,
     Restore,
     Import,
+    Migration,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -73,7 +73,7 @@ pub struct SavedFile {
     pub path: String,
 }
 
-pub fn build_outgoing(app: &HostRef) -> Result<Outgoing, String> {
+pub fn build_outgoing(app: &Scope) -> Result<Outgoing, String> {
     let data = merge::strip_local(&app.store().get_all_store_data());
     let summary_without_size = summarize(&data);
     let bytes = serde_json::to_vec(&ExportPayload {
@@ -90,7 +90,7 @@ pub fn build_outgoing(app: &HostRef) -> Result<Outgoing, String> {
     })
 }
 
-fn summarize(data: &Value) -> TransferSummary {
+pub(crate) fn summarize(data: &Value) -> TransferSummary {
     let obj = data.as_object().cloned().unwrap_or_default();
     let expenses = obj.get("expenses").and_then(Value::as_object);
     let dates: Vec<&str> = expenses
@@ -134,7 +134,7 @@ pub fn parse_incoming(bytes: &[u8]) -> Result<ExportPayload, String> {
 }
 
 pub fn apply(
-    app: &HostRef,
+    app: &Scope,
     incoming: &Value,
     decision: ReceiveDecision,
     from_name: &str,
@@ -190,7 +190,7 @@ fn unique_path(dir: &Path, stem: &str) -> PathBuf {
         .expect("an unused file name exists")
 }
 
-pub fn save_to_file(app: &HostRef, payload: &ExportPayload, from_name: &str) -> Result<SavedFile, String> {
+pub fn save_to_file(app: &Scope, payload: &ExportPayload, from_name: &str) -> Result<SavedFile, String> {
     let dir = match app.download_dir() {
         Some(dir) => dir,
         None => app
@@ -228,15 +228,16 @@ pub fn save_to_file(app: &HostRef, payload: &ExportPayload, from_name: &str) -> 
     })
 }
 
-pub fn restore_backup(app: &HostRef, path: &str) -> Result<(), String> {
+pub fn restore_backup(app: &Scope, path: &str) -> Result<(), String> {
     let requested = Path::new(path)
         .canonicalize()
         .map_err(|_| "That backup no longer exists".to_string())?;
-    let dir = backup_dir(app)?
-        .canonicalize()
-        .map_err(|e| e.to_string())?;
-    if requested.parent() != Some(dir.as_path()) {
-        return Err("Not a share backup".to_string());
+    let allowed = readable_backup_dirs(app)?
+        .into_iter()
+        .filter_map(|d| d.canonicalize().ok())
+        .any(|d| requested.parent() == Some(d.as_path()));
+    if !allowed {
+        return Err("Not a backup of this profile".to_string());
     }
 
     let bytes = std::fs::read(&requested).map_err(|e| e.to_string())?;
@@ -247,13 +248,17 @@ pub fn restore_backup(app: &HostRef, path: &str) -> Result<(), String> {
     commit(app, &current, &next)
 }
 
-pub fn backup_current(app: &HostRef, reason: BackupReason) -> Result<String, String> {
+pub fn backup_current(app: &Scope, reason: BackupReason) -> Result<String, String> {
     let current = app.store().get_all_store_data();
     write_backup(app, &current, reason, None).map(|p| p.to_string_lossy().into_owned())
 }
 
-pub fn list_backups(app: &HostRef) -> Result<Vec<BackupEntry>, String> {
-    let mut files = backup_files(&backup_dir(app)?);
+pub fn list_backups(app: &Scope) -> Result<Vec<BackupEntry>, String> {
+    let mut files: Vec<PathBuf> = readable_backup_dirs(app)?
+        .iter()
+        .flat_map(|dir| backup_files(dir))
+        .collect();
+    files.sort_by_key(|p| p.file_name().map(|n| n.to_os_string()));
     files.reverse();
     Ok(files
         .into_iter()
@@ -276,7 +281,7 @@ pub fn list_backups(app: &HostRef) -> Result<Vec<BackupEntry>, String> {
         .collect())
 }
 
-fn commit(app: &HostRef, current: &Value, next: &Value) -> Result<(), String> {
+fn commit(app: &Scope, current: &Value, next: &Value) -> Result<(), String> {
     app.store()
         .replace_all_store_data(next)
         .map_err(|e| format!("Could not save data: {e}"))?;
@@ -287,19 +292,33 @@ fn commit(app: &HostRef, current: &Value, next: &Value) -> Result<(), String> {
         .flat_map(|o| o.keys())
         .collect();
     for key in keys {
-        notify_store_changed(&**app, key);
+        app.notify(key);
     }
     Ok(())
 }
 
-fn backup_dir(app: &HostRef) -> Result<PathBuf, String> {
+fn backup_root(app: &Scope) -> Result<PathBuf, String> {
     let dir = app.app_data_dir()?.join(BACKUP_DIR);
     std::fs::create_dir_all(&dir).map_err(|e| format!("Could not create backup folder: {e}"))?;
     Ok(dir)
 }
 
+fn backup_dir(app: &Scope) -> Result<PathBuf, String> {
+    let dir = backup_root(app)?.join(app.profile());
+    std::fs::create_dir_all(&dir).map_err(|e| format!("Could not create backup folder: {e}"))?;
+    Ok(dir)
+}
+
+fn readable_backup_dirs(app: &Scope) -> Result<Vec<PathBuf>, String> {
+    let mut dirs = vec![backup_dir(app)?];
+    if app.is_default_profile() {
+        dirs.push(backup_root(app)?);
+    }
+    Ok(dirs)
+}
+
 fn write_backup(
-    app: &HostRef,
+    app: &Scope,
     current: &Value,
     reason: BackupReason,
     from_name: Option<&str>,

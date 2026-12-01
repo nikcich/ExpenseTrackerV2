@@ -12,7 +12,10 @@ export function createStore<T extends object>(initialState: T, persistKey?: stri
       service
         .getStoreValue<Record<string, unknown> | null>(persistKey)
         .then((res) => {
-          if (res.status >= 400 || !res.message) return;
+          if (res.status >= 400 || !res.message) {
+            if (res.status === 404) state$.next(initialState);
+            return;
+          }
           if (typeof res.message === "object") {
             state$.next({ ...initialState, ...res.message } as T);
           }

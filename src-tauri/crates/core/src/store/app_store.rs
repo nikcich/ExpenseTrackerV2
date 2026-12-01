@@ -18,6 +18,8 @@ use super::kv::KvStore;
 /// The UI passes sub-keys ("expenses", "forecast_config", etc.)
 /// to read/write within this object.
 
+/// Where the pre-profiles layout kept everything. Profiles now live under `profile:<id>`;
+/// this key is only read by the legacy migration.
 pub static STORE_DATA_KEY: &str = "store_data";
 static EXPENSES_SUB_KEY: &str = "expenses";
 
@@ -53,19 +55,23 @@ fn generate_hash_for_new_entry(
 /// Helper struct for backend store operations
 pub struct ExpenseStore {
     store: Arc<dyn KvStore>,
+    data_key: String,
 }
 
 impl ExpenseStore {
-    pub fn new(store: Arc<dyn KvStore>) -> Self {
-        Self { store }
+    pub fn new(store: Arc<dyn KvStore>, data_key: impl Into<String>) -> Self {
+        Self {
+            store,
+            data_key: data_key.into(),
+        }
     }
 
     fn get_store_data(&self) -> Value {
-        self.store.get(STORE_DATA_KEY).unwrap_or(Value::Null)
+        self.store.get(&self.data_key).unwrap_or(Value::Null)
     }
 
     fn save_store_data(&self, data: &Value) -> Result<bool, Box<dyn StdError>> {
-        self.store.set(STORE_DATA_KEY, data.clone());
+        self.store.set(&self.data_key, data.clone());
         self.store.save()?;
         Ok(true)
     }

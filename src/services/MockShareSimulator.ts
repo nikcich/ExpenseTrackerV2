@@ -267,7 +267,14 @@ export class MockShareSimulator {
       this.events$.next({ type: "offerExpired", offerId });
     }, OFFER_EXPIRY_MS);
     this.pending.set(offerId, { fromName: OFFER_SENDER, data, expiry });
-    this.events$.next({ type: "offer", offerId, fromName: OFFER_SENDER, summary: summarize(data) });
+    this.events$.next({
+      type: "offer",
+      offerId,
+      fromName: OFFER_SENDER,
+      summary: summarize(data),
+      profileId: "demo",
+      profileName: "Demo",
+    });
   }
 
   private apply(offerId: string, offer: PendingOffer, decision: Exclude<ShareDecision, "decline">) {

@@ -25,6 +25,13 @@ export enum API {
   ShareRestoreBackup = "share_restore_backup",
   ShareListBackups = "share_list_backups",
   ShareRespondOffer = "share_respond_offer",
+  ProfilesList = "profiles_list",
+  ProfileCreate = "profile_create",
+  ProfileRename = "profile_rename",
+  ProfileDelete = "profile_delete",
+  LegacyDataState = "legacy_data_state",
+  LegacyDataMigrate = "legacy_data_migrate",
+  LegacyDataRemove = "legacy_data_remove",
 }
 
 export enum KnownStoreKeys {

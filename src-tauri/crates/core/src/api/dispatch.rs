@@ -1,6 +1,6 @@
-use super::{csv_opener, store};
-use crate::host::HostRef;
-use crate::model::response::Response;
+use super::{csv_opener, profiles, store};
+use crate::host::{HostRef, Scope};
+use crate::model::response::{Response, Status};
 use crate::share;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -17,7 +17,39 @@ macro_rules! args {
     };
 }
 
-pub async fn dispatch(host: &HostRef, command: &str, a: &Value) -> Option<Response> {
+pub async fn dispatch(host: &HostRef, profile: Option<&str>, command: &str, a: &Value) -> Option<Response> {
+    let global = match command {
+        "profiles_list" => profiles::list(host),
+        "profile_create" => {
+            let name = args!(a, "name");
+            profiles::create(host, name)
+        }
+        "profile_rename" => {
+            let (id, name) = args!(a, "id", "name");
+            profiles::rename(host, id, name)
+        }
+        "profile_delete" => {
+            let id = args!(a, "id");
+            profiles::delete(host, id)
+        }
+        "legacy_data_state" => profiles::legacy_state(host),
+        "legacy_data_migrate" => {
+            let (profile_id, new_name) = args!(a, "profileId", "newProfileName");
+            profiles::legacy_migrate(host, profile_id, new_name)
+        }
+        "legacy_data_remove" => profiles::legacy_remove(host),
+        _ => {
+            let host = match Scope::new(host, profile) {
+                Ok(scope) => scope,
+                Err(e) => return Some(Response::new(Status::NotFound, e, Option::<()>::None)),
+            };
+            return dispatch_scoped(&host, command, a).await;
+        }
+    };
+    Some(global)
+}
+
+async fn dispatch_scoped(host: &Scope, command: &str, a: &Value) -> Option<Response> {
     let response = match command {
         "store_get_json_value" => {
             let key = args!(a, "key");
@@ -108,4 +140,109 @@ pub async fn dispatch(host: &HostRef, command: &str, a: &Value) -> Option<Respon
         _ => return None,
     };
     Some(response)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::host::testing::TestHost;
+    use serde_json::json;
+
+    async fn call(host: &HostRef, profile: Option<&str>, command: &str, args: Value) -> Value {
+        let response = dispatch(host, profile, command, &args).await.expect("known command");
+        serde_json::to_value(response).unwrap()
+    }
+
+    fn host() -> HostRef {
+        TestHost::new()
+    }
+
+    #[tokio::test]
+    async fn the_same_key_holds_different_values_per_profile() {
+        let host = host();
+        let mom = call(&host, None, "profile_create", json!({"name": "Mom"})).await["message"]["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+
+        call(&host, None, "store_set_json_value", json!({"key": "budgets", "value": ["dad"]})).await;
+        call(&host, Some(&mom), "store_set_json_value", json!({"key": "budgets", "value": ["mom"]})).await;
+
+        let dad = call(&host, Some("default"), "store_get_json_value", json!({"key": "budgets"})).await;
+        let mom_value = call(&host, Some(&mom), "store_get_json_value", json!({"key": "budgets"})).await;
+        assert_eq!(dad["message"], json!(["dad"]));
+        assert_eq!(mom_value["message"], json!(["mom"]));
+    }
+
+    #[tokio::test]
+    async fn a_missing_profile_means_the_first_one_and_an_unknown_one_is_refused() {
+        let host = host();
+        call(&host, Some("default"), "store_set_json_value", json!({"key": "k", "value": 1})).await;
+        assert_eq!(call(&host, None, "store_get_json_value", json!({"key": "k"})).await["message"], json!(1));
+        assert_eq!(call(&host, Some(""), "store_get_json_value", json!({"key": "k"})).await["message"], json!(1));
+
+        let refused = call(&host, Some("ghost"), "store_set_json_value", json!({"key": "k", "value": 2})).await;
+        assert_eq!(refused["status"], 404);
+        assert_eq!(call(&host, None, "store_get_json_value", json!({"key": "k"})).await["message"], json!(1));
+    }
+
+    #[tokio::test]
+    async fn expenses_added_in_one_profile_never_show_in_another() {
+        let host = host();
+        let kid = call(&host, None, "profile_create", json!({"name": "Kid"})).await["message"]["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let expense = json!({"id": "", "description": "Lunch", "amount": 5.5, "tags": [], "date": "2026-03-01T00:00:00"});
+        assert_eq!(call(&host, Some(&kid), "add_expense_manual", json!({"expense": expense})).await["status"], 201);
+
+        let kid_export = call(&host, Some(&kid), "export_all_data", json!({})).await;
+        let dad_export = call(&host, Some("default"), "export_all_data", json!({})).await;
+        assert_eq!(kid_export["message"]["data"]["expenses"].as_object().unwrap().len(), 1);
+        assert!(dad_export["message"]["data"].is_null());
+    }
+
+    #[tokio::test]
+    async fn deleting_a_profile_backs_it_up_first_and_removes_its_data() {
+        let host = host();
+        let kid = call(&host, None, "profile_create", json!({"name": "Kid"})).await["message"]["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        call(&host, Some(&kid), "store_set_json_value", json!({"key": "budgets", "value": [1]})).await;
+
+        let deleted = call(&host, None, "profile_delete", json!({"id": kid})).await;
+        assert_eq!(deleted["status"], 200);
+        let backup = deleted["message"]["backupPath"].as_str().unwrap();
+        assert!(std::path::Path::new(backup).exists());
+        assert_eq!(call(&host, None, "profiles_list", json!({})).await["message"]["profiles"].as_array().unwrap().len(), 1);
+        assert_eq!(call(&host, Some(&kid), "store_get_json_value", json!({"key": "budgets"})).await["status"], 404);
+        assert_eq!(call(&host, None, "profile_delete", json!({"id": "default"})).await["status"], 500);
+    }
+
+    #[tokio::test]
+    async fn backup_lists_are_per_profile() {
+        let host = host();
+        let kid = call(&host, None, "profile_create", json!({"name": "Kid"})).await["message"]["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        call(&host, Some(&kid), "import_all_data", json!({"data": {"version": 1, "data": {"budgets": [1]}}})).await;
+
+        let kid_backups = call(&host, Some(&kid), "share_list_backups", json!({})).await;
+        let dad_backups = call(&host, Some("default"), "share_list_backups", json!({})).await;
+        assert_eq!(kid_backups["message"].as_array().unwrap().len(), 1);
+        assert_eq!(dad_backups["message"].as_array().unwrap().len(), 0);
+
+        let path = kid_backups["message"][0]["path"].as_str().unwrap().to_string();
+        let wrong_profile = call(&host, Some("default"), "share_restore_backup", json!({"path": path})).await;
+        assert_eq!(wrong_profile["status"], 500);
+    }
+
+    #[tokio::test]
+    async fn bad_arguments_and_unknown_commands() {
+        let host = host();
+        assert_eq!(call(&host, None, "profile_create", json!({})).await["status"], 500);
+        assert!(dispatch(&host, None, "nope", &json!({})).await.is_none());
+    }
 }

@@ -3,7 +3,7 @@ mod host;
 
 use expense_core::config;
 use expense_core::host::HostRef;
-use expense_core::store::app_store::ExpenseStore;
+use expense_core::store::profiles::ProfileRegistry;
 use std::sync::Arc;
 use tauri::Manager;
 use tauri_plugin_store::StoreExt;
@@ -21,8 +21,9 @@ pub fn run() {
                 .store("store.json")
                 .map_err(|e| format!("Failed to load store: {}", e))?;
 
-            let expense_store = ExpenseStore::new(Arc::new(host::TauriKv::new(store)));
-            let host: HostRef = Arc::new(host::TauriHost::new(app.handle().clone(), expense_store));
+            let registry = ProfileRegistry::open(Arc::new(host::TauriKv::new(store)))
+                .map_err(|e| format!("Failed to open profiles: {}", e))?;
+            let host: HostRef = Arc::new(host::TauriHost::new(app.handle().clone(), registry));
             app.manage(host);
 
             let main_window = app
@@ -34,34 +35,7 @@ pub fn run() {
 
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![
-            commands::store_set_json_value,
-            commands::store_get_json_value,
-            commands::export_all_data,
-            commands::import_all_data,
-            commands::open_csv_from_path,
-            commands::parse_csv_from_path,
-            commands::update_expense,
-            commands::update_bulk_expenses,
-            commands::add_expense_manual,
-            commands::remove_expense,
-            commands::remove_bulk_expenses,
-            commands::restore_expenses,
-            commands::save_csv_to_path,
-            commands::save_binary_to_path,
-            commands::read_text_file,
-            commands::read_csv_preview,
-            commands::preview_csv_parse,
-            commands::share_start_receiving,
-            commands::share_stop_receiving,
-            commands::share_start_discovery,
-            commands::share_stop_discovery,
-            commands::share_send_data,
-            commands::share_test_connection,
-            commands::share_restore_backup,
-            commands::share_list_backups,
-            commands::share_respond_offer,
-        ])
+        .invoke_handler(tauri::generate_handler![commands::core_invoke])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

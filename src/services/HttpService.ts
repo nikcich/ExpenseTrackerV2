@@ -5,6 +5,11 @@ import type {
   ExpenseTrackerService,
   ExportAllDataResponse,
   ImportAllDataResponse,
+  LegacyDataState,
+  MigrationResult,
+  MigrationTarget,
+  Profile,
+  ProfilesResponse,
   OpenFileDialogOptions,
   SaveFileDialogOptions,
   ShareBackup,
@@ -51,14 +56,15 @@ const pickFiles = (options?: OpenFileDialogOptions): Promise<File[]> =>
   });
 
 type Listener<T> = (payload: T) => void;
+type StoreListener = (key: string, profile?: string) => void;
 
 class EventHub {
   private source: EventSource | null = null;
   private opened = false;
-  private store = new Set<Listener<string>>();
+  private store = new Set<StoreListener>();
   private share = new Set<Listener<ShareEvent>>();
 
-  subscribeStore(listener: Listener<string>): Unsubscribe {
+  subscribeStore(listener: StoreListener): Unsubscribe {
     this.store.add(listener);
     this.ensureOpen();
     return () => {
@@ -83,13 +89,13 @@ class EventHub {
 
     source.addEventListener("open", () => {
       if (this.opened) {
-        for (const key of Object.values(KnownStoreKeys)) this.store.forEach((l) => l(key));
+        for (const key of Object.values(KnownStoreKeys)) this.store.forEach((l) => l(key, "*"));
       }
       this.opened = true;
     });
     source.addEventListener("store-changed", (e) => {
-      const { key } = JSON.parse((e as MessageEvent<string>).data) as { key: string };
-      this.store.forEach((l) => l(key));
+      const { key, profile } = JSON.parse((e as MessageEvent<string>).data) as { key: string; profile?: string };
+      this.store.forEach((l) => l(key, profile));
     });
     source.addEventListener("share-event", (e) => {
       const event = JSON.parse((e as MessageEvent<string>).data) as ShareEvent;
@@ -120,13 +126,22 @@ class EventHub {
 }
 
 export class HttpService implements ExpenseTrackerService {
-  private events = new EventHub();
+  constructor(
+    private profile: string | null = null,
+    private events = new EventHub(),
+  ) {}
+
+  withProfile(profileId: string | null): ExpenseTrackerService {
+    return new HttpService(profileId, this.events);
+  }
 
   private async invoke<T>(command: string, args?: Record<string, unknown>): Promise<Response<T>> {
+    const headers: Record<string, string> = { "content-type": "application/json" };
+    if (this.profile) headers["x-profile"] = this.profile;
     const res = await fetch(`api/invoke/${command}`, {
       method: "POST",
       credentials: "same-origin",
-      headers: { "content-type": "application/json" },
+      headers,
       body: JSON.stringify(args ?? {}),
     });
     if (res.status === 401) {
@@ -148,8 +163,11 @@ export class HttpService implements ExpenseTrackerService {
     return this.invoke<null>(API.SetJsonValue, { key, value });
   }
 
-  onStoreChanged(callback: (key: string) => void): Unsubscribe {
-    return this.events.subscribeStore(callback);
+  onStoreChanged(callback: (key: string, profile?: string) => void): Unsubscribe {
+    return this.events.subscribeStore((key, profile) => {
+      if (this.profile && profile && profile !== "*" && profile !== this.profile) return;
+      callback(key, profile);
+    });
   }
 
   addExpenseManual(expense: Expense) {
@@ -264,6 +282,37 @@ export class HttpService implements ExpenseTrackerService {
 
   async installUpdate(): Promise<void> {
     throw new Error("The hosted app is updated by redeploying the container.");
+  }
+
+  listProfiles() {
+    return this.invoke<ProfilesResponse>(API.ProfilesList);
+  }
+
+  createProfile(name: string) {
+    return this.invoke<Profile>(API.ProfileCreate, { name });
+  }
+
+  renameProfile(id: string, name: string) {
+    return this.invoke<Profile>(API.ProfileRename, { id, name });
+  }
+
+  deleteProfile(id: string) {
+    return this.invoke<{ backupPath?: string | null }>(API.ProfileDelete, { id });
+  }
+
+  getLegacyDataState() {
+    return this.invoke<LegacyDataState>(API.LegacyDataState);
+  }
+
+  migrateLegacyData(target: MigrationTarget) {
+    return this.invoke<MigrationResult>(API.LegacyDataMigrate, {
+      profileId: target.profileId,
+      newProfileName: target.newProfileName,
+    });
+  }
+
+  removeLegacyData() {
+    return this.invoke<{ archivePath: string }>(API.LegacyDataRemove);
   }
 
   startShareReceiving() {

@@ -7,7 +7,11 @@ import type {
   ExpenseTrackerService,
   ExportAllDataResponse,
   ImportAllDataResponse,
+  LegacyDataState,
+  MigrationResult,
   OpenFileDialogOptions,
+  Profile,
+  ProfilesResponse,
   SaveFileDialogOptions,
   ShareBackup,
   ShareDecision,
@@ -72,7 +76,7 @@ export class MockService implements ExpenseTrackerService {
     return ok(null);
   }
 
-  onStoreChanged(callback: (key: string) => void): Unsubscribe {
+  onStoreChanged(callback: (key: string, profile?: string) => void): Unsubscribe {
     const subscription = this.changed$.subscribe((key) => {
       if (key !== null) callback(key);
     });
@@ -198,6 +202,34 @@ export class MockService implements ExpenseTrackerService {
   }
 
   async revealItemInDir(_path: string): Promise<void> {}
+
+  async listProfiles(): Promise<Response<ProfilesResponse>> {
+    return { status: 200, header: "Profiles", message: { profiles: [{ id: "demo", name: "Demo" }], schemaVersion: 2 } };
+  }
+
+  async createProfile(): Promise<Response<Profile>> {
+    return { status: 500, header: "Profiles aren't available in demo mode", message: null as unknown as Profile };
+  }
+
+  async renameProfile(): Promise<Response<Profile>> {
+    return { status: 500, header: "Profiles aren't available in demo mode", message: null as unknown as Profile };
+  }
+
+  async deleteProfile(): Promise<Response<{ backupPath?: string | null }>> {
+    return { status: 500, header: "Profiles aren't available in demo mode", message: { backupPath: null } };
+  }
+
+  async getLegacyDataState(): Promise<Response<LegacyDataState>> {
+    return { status: 200, header: "Legacy data", message: { present: false, summary: null, migrated: null } };
+  }
+
+  async migrateLegacyData(): Promise<Response<MigrationResult>> {
+    return { status: 500, header: "Nothing to migrate in demo mode", message: null as unknown as MigrationResult };
+  }
+
+  async removeLegacyData(): Promise<Response<{ archivePath: string }>> {
+    return { status: 500, header: "Nothing to remove in demo mode", message: null as unknown as { archivePath: string } };
+  }
 
   async getAppVersion(): Promise<string> {
     return __APP_VERSION__;

@@ -1,4 +1,5 @@
 import { createStore } from "./generic-store";
+import { registerProfileReset } from "@/store/ProfileStore";
 
 export enum Overlay {
   DateRangeModal = "DateRangeModal",
@@ -34,3 +35,5 @@ export const useActiveOverlay = () => {
   const visibleOverlay = useOverlayStore("visibleOverlay");
   return visibleOverlay;
 };
+
+registerProfileReset(() => closeAllOverlays());

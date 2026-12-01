@@ -6,6 +6,7 @@ use std::sync::Mutex;
 pub trait KvStore: Send + Sync {
     fn get(&self, key: &str) -> Option<Value>;
     fn set(&self, key: &str, value: Value);
+    fn remove(&self, key: &str);
     fn save(&self) -> Result<(), Box<dyn StdError>>;
 }
 
@@ -45,6 +46,12 @@ impl KvStore for FileKv {
         }
     }
 
+    fn remove(&self, key: &str) {
+        if let Ok(mut data) = self.data.lock() {
+            data.remove(key);
+        }
+    }
+
     fn save(&self) -> Result<(), Box<dyn StdError>> {
         let data = self.data.lock().map_err(|_| "store lock poisoned")?;
         if let Some(parent) = self.path.parent() {
@@ -73,6 +80,17 @@ mod tests {
 
         let reopened = FileKv::open(&path).unwrap();
         assert_eq!(reopened.get("store_data"), Some(json!({"expenses": {}})));
+    }
+
+    #[test]
+    fn remove_deletes_a_key() {
+        let dir = tempfile::tempdir().unwrap();
+        let kv = FileKv::open(dir.path().join("store.json")).unwrap();
+        kv.set("a", json!(1));
+        kv.set("b", json!(2));
+        kv.remove("a");
+        assert!(kv.get("a").is_none());
+        assert_eq!(kv.get("b"), Some(json!(2)));
     }
 
     #[test]

@@ -1,6 +1,6 @@
 use expense_core::host::Host;
 use expense_core::share::ShareState;
-use expense_core::store::app_store::ExpenseStore;
+use expense_core::store::profiles::ProfileRegistry;
 use expense_core::store::kv::FileKv;
 use serde_json::Value;
 use std::path::{Component, Path, PathBuf};
@@ -9,12 +9,12 @@ use tokio::sync::broadcast;
 
 #[derive(Clone, Debug)]
 pub enum ServerEvent {
-    StoreChanged(String),
+    StoreChanged { profile: String, key: String },
     Share(Value),
 }
 
 pub struct WebHost {
-    store: ExpenseStore,
+    registry: ProfileRegistry,
     share: ShareState,
     events: broadcast::Sender<ServerEvent>,
     data_dir: PathBuf,
@@ -32,7 +32,7 @@ impl WebHost {
         let kv = FileKv::open(data_dir.join("store.json"))?;
         let (events, _) = broadcast::channel(256);
         Ok(Self {
-            store: ExpenseStore::new(Arc::new(kv)),
+            registry: ProfileRegistry::open(Arc::new(kv))?,
             share: ShareState::default(),
             events,
             data_dir,
@@ -56,16 +56,19 @@ impl WebHost {
 }
 
 impl Host for WebHost {
-    fn store(&self) -> &ExpenseStore {
-        &self.store
+    fn registry(&self) -> &ProfileRegistry {
+        &self.registry
     }
 
     fn share_state(&self) -> &ShareState {
         &self.share
     }
 
-    fn emit_store_changed(&self, key: &str) {
-        let _ = self.events.send(ServerEvent::StoreChanged(key.to_string()));
+    fn emit_store_changed(&self, profile: &str, key: &str) {
+        let _ = self.events.send(ServerEvent::StoreChanged {
+            profile: profile.to_string(),
+            key: key.to_string(),
+        });
     }
 
     fn emit_share_event(&self, event: Value) {

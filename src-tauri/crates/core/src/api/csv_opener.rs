@@ -1,6 +1,5 @@
 use std::fs;
 
-use crate::api::events::notify_store_changed;
 use crate::definition::csv_definition::{
     CsvDefinition, CsvDefinitionKey, CsvParser, CSV_DEFINITIONS,
 };
@@ -12,7 +11,7 @@ use chrono::Utc;
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::error::Error as StdError;
-use crate::host::HostRef;
+use crate::host::Scope;
 
 /// Opens a CSV file from a given path.
 ///
@@ -22,8 +21,8 @@ use crate::host::HostRef;
 /// If an error occurred, the response will contain an error message in header.
 /// Returns:
 /// Response message containing Status code, Header message (String), and JSON Body
-pub fn open_csv_from_path(host: &HostRef, file: String, custom_definitions_json: Option<String>) -> Response {
-    let file = match host.resolve_user_path(&file) {
+pub fn open_csv_from_path(scope: &Scope, file: String, custom_definitions_json: Option<String>) -> Response {
+    let file = match scope.resolve_user_path(&file) {
         Ok(p) => p,
         Err(e) => return Response::err(e, Option::<Vec<String>>::None),
     };
@@ -76,12 +75,12 @@ pub fn open_csv_from_path(host: &HostRef, file: String, custom_definitions_json:
 }
 
 pub fn parse_csv_from_path(
-    host: &HostRef,
+    scope: &Scope,
     path: String,
     csv_definition_key: String,
     custom_definitions_json: Option<String>,
 ) -> Response {
-    let path = match host.resolve_user_path(&path) {
+    let path = match scope.resolve_user_path(&path) {
         Ok(p) => p,
         Err(e) => return Response::err(e, Option::<String>::None),
     };
@@ -127,16 +126,16 @@ pub fn parse_csv_from_path(
     };
 
     match crate::service::csv_file_service::parse_csv_file_with_definition(
-        host.store(),
+        scope.store(),
         path,
         &csv_definition,
     ) {
         Ok((added_count, duplicate_count, _min_date, _max_date)) => {
-            notify_store_changed(&**host, "expenses");
+            scope.notify("expenses");
 
             let today = Utc::now().format("%Y-%m-%d").to_string();
 
-            let mut history: Vec<Value> = host.store()
+            let mut history: Vec<Value> = scope.store()
                 .get_json_value("import_history")
                 .ok()
                 .flatten()
@@ -145,7 +144,7 @@ pub fn parse_csv_from_path(
 
             history.push(json!(today));
 
-            let _ = host.store().set_json_value("import_history", Value::Array(history));
+            let _ = scope.store().set_json_value("import_history", Value::Array(history));
 
             return Response::new(
                 Status::Created,
@@ -169,13 +168,13 @@ pub fn parse_csv_from_path(
 }
 
 pub fn add_expense_manual(
-    host: &HostRef,
+    scope: &Scope,
     expense: Expense,
 ) -> Response {
-    match host.store().add_expense(expense, true) {
+    match scope.store().add_expense(expense, true) {
         Ok(added) => {
             if added {
-                notify_store_changed(&**host, "expenses");
+                scope.notify("expenses");
                 return Response::new(
                     Status::Created,
                     String::from("Expense added successfully"),
@@ -199,13 +198,13 @@ pub fn add_expense_manual(
 }
 
 pub fn restore_expenses(
-    host: &HostRef,
+    scope: &Scope,
     expenses: Vec<Expense>,
 ) -> Response {
-    match host.store().restore_expenses(expenses) {
+    match scope.store().restore_expenses(expenses) {
         Ok(restored) => {
             if restored > 0 {
-                notify_store_changed(&**host, "expenses");
+                scope.notify("expenses");
             }
             Response::ok(format!("Restored {restored} expenses"), Some(restored))
         }
@@ -214,13 +213,13 @@ pub fn restore_expenses(
 }
 
 pub fn remove_bulk_expenses(
-    host: &HostRef,
+    scope: &Scope,
     hashes: Vec<String>,
 ) -> Response {
-    match host.store().remove_bulk_expenses(hashes) {
+    match scope.store().remove_bulk_expenses(hashes) {
         Ok(updated) => {
             if updated {
-                notify_store_changed(&**host, "expenses");
+                scope.notify("expenses");
                 return Response::ok(
                     String::from("Expenses removed successfully"),
                     Option::<String>::None,
@@ -243,13 +242,13 @@ pub fn remove_bulk_expenses(
 }
 
 pub fn remove_expense(
-    host: &HostRef,
+    scope: &Scope,
     hash: String,
 ) -> Response {
-    match host.store().remove_expense(&hash) {
+    match scope.store().remove_expense(&hash) {
         Ok(updated) => {
             if updated {
-                notify_store_changed(&**host, "expenses");
+                scope.notify("expenses");
                 return Response::ok(
                     String::from("Expense removed successfully"),
                     Option::<String>::None,
@@ -272,14 +271,14 @@ pub fn remove_expense(
 }
 
 pub fn update_bulk_expenses(
-    host: &HostRef,
+    scope: &Scope,
     hashes: Vec<String>,
     expenses: Vec<Expense>,
 ) -> Response {
-    match host.store().update_bulk_expenses(hashes, expenses) {
+    match scope.store().update_bulk_expenses(hashes, expenses) {
         Ok(updated) => {
             if updated {
-                notify_store_changed(&**host, "expenses");
+                scope.notify("expenses");
                 return Response::ok(
                     String::from("Expenses updated successfully"),
                     Option::<String>::None,
@@ -302,14 +301,14 @@ pub fn update_bulk_expenses(
 }
 
 pub fn update_expense(
-    host: &HostRef,
+    scope: &Scope,
     hash: String,
     expense: Expense,
 ) -> Response {
-    match host.store().update_expense(hash, expense) {
+    match scope.store().update_expense(hash, expense) {
         Ok(updated) => {
             if updated {
-                notify_store_changed(&**host, "expenses");
+                scope.notify("expenses");
                 return Response::ok(
                     String::from("Expense updated successfully"),
                     Option::<String>::None,
@@ -331,8 +330,8 @@ pub fn update_expense(
     }
 }
 
-pub fn save_csv_to_path(host: &HostRef, path: String, content: String) -> Response {
-    let target = match host.resolve_user_path(&path) {
+pub fn save_csv_to_path(scope: &Scope, path: String, content: String) -> Response {
+    let target = match scope.resolve_user_path(&path) {
         Ok(p) => p,
         Err(e) => return Response::err(e, Option::<String>::None),
     };
@@ -345,8 +344,8 @@ pub fn save_csv_to_path(host: &HostRef, path: String, content: String) -> Respon
     }
 }
 
-pub fn save_binary_to_path(host: &HostRef, path: String, bytes: Vec<u8>) -> Response {
-    let target = match host.resolve_user_path(&path) {
+pub fn save_binary_to_path(scope: &Scope, path: String, bytes: Vec<u8>) -> Response {
+    let target = match scope.resolve_user_path(&path) {
         Ok(p) => p,
         Err(e) => return Response::err(e, Option::<String>::None),
     };
@@ -359,8 +358,8 @@ pub fn save_binary_to_path(host: &HostRef, path: String, bytes: Vec<u8>) -> Resp
     }
 }
 
-pub fn read_text_file(host: &HostRef, path: String) -> Response {
-    let path = match host.resolve_user_path(&path) {
+pub fn read_text_file(scope: &Scope, path: String) -> Response {
+    let path = match scope.resolve_user_path(&path) {
         Ok(p) => p,
         Err(e) => return Response::err(e, Option::<String>::None),
     };
@@ -373,8 +372,8 @@ pub fn read_text_file(host: &HostRef, path: String) -> Response {
     }
 }
 
-pub fn read_csv_preview(host: &HostRef, path: String, rows: usize) -> Response {
-    let path = match host.resolve_user_path(&path) {
+pub fn read_csv_preview(scope: &Scope, path: String, rows: usize) -> Response {
+    let path = match scope.resolve_user_path(&path) {
         Ok(p) => p,
         Err(e) => return Response::err(e, Option::<Vec<Vec<String>>>::None),
     };
@@ -415,8 +414,8 @@ pub struct PreviewResult {
     pub error: Option<String>,
 }
 
-pub fn preview_csv_parse(host: &HostRef, path: String, definition_json: String) -> Response {
-    let path = match host.resolve_user_path(&path) {
+pub fn preview_csv_parse(scope: &Scope, path: String, definition_json: String) -> Response {
+    let path = match scope.resolve_user_path(&path) {
         Ok(p) => p,
         Err(e) => return Response::err(e, Option::<Vec<PreviewResult>>::None),
     };

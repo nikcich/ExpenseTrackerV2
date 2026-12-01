@@ -1,6 +1,6 @@
 use expense_core::host::Host;
 use expense_core::share::ShareState;
-use expense_core::store::app_store::ExpenseStore;
+use expense_core::store::profiles::ProfileRegistry;
 use expense_core::store::kv::KvStore;
 use serde_json::{json, Value};
 use std::error::Error as StdError;
@@ -26,6 +26,10 @@ impl KvStore for TauriKv {
         self.0.set(key, value);
     }
 
+    fn remove(&self, key: &str) {
+        self.0.delete(key);
+    }
+
     fn save(&self) -> Result<(), Box<dyn StdError>> {
         self.0.save()?;
         Ok(())
@@ -34,31 +38,31 @@ impl KvStore for TauriKv {
 
 pub struct TauriHost {
     app: AppHandle,
-    store: ExpenseStore,
+    registry: ProfileRegistry,
     share: ShareState,
 }
 
 impl TauriHost {
-    pub fn new(app: AppHandle, store: ExpenseStore) -> Self {
+    pub fn new(app: AppHandle, registry: ProfileRegistry) -> Self {
         Self {
             app,
-            store,
+            registry,
             share: ShareState::default(),
         }
     }
 }
 
 impl Host for TauriHost {
-    fn store(&self) -> &ExpenseStore {
-        &self.store
+    fn registry(&self) -> &ProfileRegistry {
+        &self.registry
     }
 
     fn share_state(&self) -> &ShareState {
         &self.share
     }
 
-    fn emit_store_changed(&self, key: &str) {
-        let _ = self.app.emit("store-changed", json!({ "key": key }));
+    fn emit_store_changed(&self, profile: &str, key: &str) {
+        let _ = self.app.emit("store-changed", json!({ "profile": profile, "key": key }));
     }
 
     fn emit_share_event(&self, event: Value) {
