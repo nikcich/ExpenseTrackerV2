@@ -1,8 +1,10 @@
 @use "breakpoints" as *;
 @use "page" as *;
+@use "motion" as *;
 
 .page {
   @include page;
+  @include stagger-in;
 }
 
 .netWorthValue,

@@ -8,6 +8,7 @@ import {
   useState,
 } from "react";
 import { Expense, Tag } from "@/types/types";
+import { useIntro } from "@/hooks/useIntro";
 import { getExpenseKind, ExpenseKind, compareDates } from "@/utils/expense-utils";
 import { Tag as TagComp } from "@chakra-ui/react";
 import { FaChevronDown } from "react-icons/fa";
@@ -251,6 +252,7 @@ const MobileRow = memo<{
 export const CoreTable = memo(({ items, selectable = true }: { items: Expense[]; selectable?: boolean }) => {
   const selection = useSelection();
   const isMobile = useIsMobile();
+  const intro = useIntro();
   const rowHeight = isMobile ? MOBILE_ROW_HEIGHT : ROW_HEIGHT;
   const compactAmounts = useSettingsStore("compactAmounts");
   const [sortColumn, setSortColumn] = useState<SortKey>("date");
@@ -546,7 +548,7 @@ export const CoreTable = memo(({ items, selectable = true }: { items: Expense[];
           style={{ height: sortedItems.length * rowHeight }}
         >
           <table
-            className={styles.bodyTable}
+            className={`${styles.bodyTable} ${intro ? styles.intro : ""}`}
             style={{ top: startIndex * rowHeight }}
           >
             <tbody>

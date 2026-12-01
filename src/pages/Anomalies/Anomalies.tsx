@@ -18,6 +18,7 @@ import { Pages } from "@/types/routes";
 import { dateRangeRules, categoryRule, FilterRule } from "@/utils/custom-filter";
 import styles from "./Anomalies.module.scss";
 import { plural } from "@/utils/text";
+import { AnimatedNumber } from "@/components/AnimatedNumber/AnimatedNumber";
 
 type Order = "NEWEST" | "BIGGEST";
 
@@ -123,14 +124,14 @@ export function Anomalies() {
                 {
                   key: "extra",
                   label: "Extra spending",
-                  value: formatCurrency(stats.extra),
+                  value: <AnimatedNumber value={stats.extra} format={formatCurrency} />,
                   tone: "warn",
                   sub: "above what's usual for those categories",
                 },
                 {
                   key: "found",
                   label: "Spikes found",
-                  value: anomalies.length,
+                  value: <AnimatedNumber value={anomalies.length} format={(n) => String(Math.round(n))} />,
                   sub: `across ${plural(byMonth.length, "month", "months")}`,
                 },
                 ...(stats.top
@@ -146,16 +147,18 @@ export function Anomalies() {
               ]}
             />
 
-            {order === "NEWEST" ? (
-              byMonth.map(({ month, items }) => (
-                <section key={month} className={styles.monthGroup}>
-                  <span className={styles.monthTitle}>{monthLabel(month)}</span>
-                  <RecordList>{items.map((a) => row(a, false))}</RecordList>
-                </section>
-              ))
-            ) : (
-              <RecordList>{biggest.map((a) => row(a, true))}</RecordList>
-            )}
+            <div className={styles.results}>
+              {order === "NEWEST" ? (
+                byMonth.map(({ month, items }) => (
+                  <section key={month} className={styles.monthGroup}>
+                    <span className={styles.monthTitle}>{monthLabel(month)}</span>
+                    <RecordList>{items.map((a) => row(a, false))}</RecordList>
+                  </section>
+                ))
+              ) : (
+                <RecordList>{biggest.map((a) => row(a, true))}</RecordList>
+              )}
+            </div>
           </>
         )}
 

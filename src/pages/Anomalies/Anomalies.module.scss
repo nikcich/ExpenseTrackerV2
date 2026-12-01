@@ -1,8 +1,16 @@
 @use "breakpoints" as *;
 @use "page" as *;
+@use "motion" as *;
+
+.results {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
 
 .page {
   @include page;
+  @include stagger-in;
 }
 
 .empty {

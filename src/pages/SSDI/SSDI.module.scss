@@ -1,5 +1,6 @@
 @use "breakpoints" as *;
 @use "page" as *;
+@use "motion" as *;
 
 .container {
   padding: 1.5rem var(--page-pad-x);
@@ -323,6 +324,7 @@
 
 .page {
   @include page;
+  @include stagger-in;
 }
 
 .headerActions {

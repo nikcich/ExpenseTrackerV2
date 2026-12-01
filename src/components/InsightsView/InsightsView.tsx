@@ -16,6 +16,7 @@ import { enableOverlay, Overlay } from "@/store/OverlayStore";
 import { formatCurrency, parseLocalDate } from "@/utils/utils";
 import styles from "./InsightsView.module.scss";
 import { PeriodStepper } from "@/components/PeriodStepper/PeriodStepper";
+import { AnimatedNumber } from "@/components/AnimatedNumber/AnimatedNumber";
 
 const isIncomeItem = (e: Expense) => getExpenseKind(e) === "income";
 const isSavingsItem = (e: Expense) => getExpenseKind(e) === "savings";
@@ -261,7 +262,7 @@ export function InsightsView({
               key: "total",
               label:
                 groupKind === "income" ? "Income" : groupKind === "savings" ? "Savings" : groupTotal < 0 ? "Net reimbursed" : "Total spent",
-              value: formatCurrency(Math.abs(groupTotal)),
+              value: <AnimatedNumber value={Math.abs(groupTotal)} format={formatCurrency} />,
               tone: groupTone,
               sub:
                 groupKind === "income"
@@ -277,7 +278,7 @@ export function InsightsView({
                   {
                     key: "perDay",
                     label: "Per day",
-                    value: formatCurrency(Math.abs(groupTotal) / meta.spanDays),
+                    value: <AnimatedNumber value={Math.abs(groupTotal) / meta.spanDays} format={formatCurrency} />,
                     sub: `over ${meta.spanDays} ${meta.spanDays === 1 ? "day" : "days"}`,
                   },
                 ]
@@ -287,7 +288,7 @@ export function InsightsView({
                   {
                     key: "largest",
                     label: "Largest",
-                    value: formatCurrency(meta.biggestExpense.amount),
+                    value: <AnimatedNumber value={meta.biggestExpense.amount} format={formatCurrency} />,
                     sub: meta.biggestExpense.description,
                   },
                 ]

@@ -122,6 +122,7 @@ export const GenericModal = ({ children, overlay, fullscreen = false }: ModalPro
       className={cx(styles.backdrop, fullscreen && styles.fullscreen)}
     >
       <Box
+        className={styles.dialog}
         bg="bg.panel"
         borderRadius={fullscreen ? "lg" : "xl"}
         p={fullscreen ? 6 : 5}

@@ -28,6 +28,8 @@ import type { BudgetKind, BudgetLine } from "@/types/types";
 import { Pages } from "@/types/routes";
 import styles from "./Budget.module.scss";
 import { PeriodStepper } from "@/components/PeriodStepper/PeriodStepper";
+import { useIntro } from "@/hooks/useIntro";
+import { AnimatedNumber } from "@/components/AnimatedNumber/AnimatedNumber";
 
 type Span = "MONTH" | "YTD";
 
@@ -70,6 +72,7 @@ const ProgressBar = ({ row }: { row: PlanRow }) => {
 };
 
 export function Budget() {
+  const intro = useIntro();
   const navigate = useNavigate();
   const allExpenses = useExpenses();
   const income = useIncome();
@@ -203,7 +206,7 @@ export function Budget() {
         </div>
       }
     >
-      <div className={styles.page}>
+      <div className={`${styles.page} ${intro ? styles.entering : ""}`}>
         <SummaryPanel
           metrics={[
             ...(hasGroupBudgets
@@ -211,7 +214,7 @@ export function Budget() {
                   {
                     key: "remaining",
                     label: remaining >= 0 ? "Remaining" : "Over budget",
-                    value: formatCurrency(Math.abs(remaining)),
+                    value: <AnimatedNumber value={Math.abs(remaining)} format={formatCurrency} />,
                     tone: remaining >= 0 ? ("pos" as const) : ("neg" as const),
                     sub: `of ${formatCurrency(plan.totals.budget)} budgeted${
                       daysLeft === null
@@ -226,7 +229,7 @@ export function Budget() {
             {
               key: "spent",
               label: "Spent",
-              value: formatCurrency(plan.totals.actual),
+              value: <AnimatedNumber value={plan.totals.actual} format={formatCurrency} />,
               sub:
                 hasGroupBudgets && unbudgetedSpending > 0
                   ? `${formatCurrency(unbudgetedSpending)} outside your budgets`
@@ -237,7 +240,7 @@ export function Budget() {
                   {
                     key: "forecast",
                     label: "Forecast",
-                    value: formatCurrency(plan.totals.forecast),
+                    value: <AnimatedNumber value={plan.totals.forecast} format={formatCurrency} />,
                     sub: `planned spending · ${formatCurrency(plan.income.actual)} of ${formatCurrency(plan.income.forecast)} income`,
                   },
                 ]

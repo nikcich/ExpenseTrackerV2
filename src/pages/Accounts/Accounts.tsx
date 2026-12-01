@@ -27,6 +27,7 @@ import {
 } from "./accountsPageUtils";
 import styles from "./Accounts.module.scss";
 import { plural } from "@/utils/text";
+import { AnimatedNumber } from "@/components/AnimatedNumber/AnimatedNumber";
 
 type AccountType = "asset" | "debt";
 
@@ -172,21 +173,21 @@ export function Accounts() {
               {
                 key: "net",
                 label: "Net worth",
-                value: formatCurrency(totals.net),
+                value: <AnimatedNumber value={totals.net} format={formatCurrency} />,
                 tone: totals.net < 0 ? "neg" : "pos",
                 sub: `${formatCurrency(totals.assets)} assets − ${formatCurrency(totals.debts)} debts`,
               },
               {
                 key: "assets",
                 label: "Assets",
-                value: formatCurrency(totals.assets),
+                value: <AnimatedNumber value={totals.assets} format={formatCurrency} />,
                 tone: totals.assets > 0 ? "pos" : undefined,
                 sub: `${plural(assetCount, "account", "accounts")}${rsuValue > 0 ? ` · includes ${formatCurrency(rsuValue)} in RSUs` : ""}`,
               },
               {
                 key: "debts",
                 label: "Debts",
-                value: formatCurrency(totals.debts),
+                value: <AnimatedNumber value={totals.debts} format={formatCurrency} />,
                 tone: totals.debts > 0 ? "neg" : undefined,
                 sub: plural(debtCount, "account", "accounts"),
               },
