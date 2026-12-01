@@ -6,6 +6,7 @@ import { settlementNetShares } from "@/utils/rsu-forecast";
 import { LineChart } from "@/components/charts/LineChart";
 import { StackedBarChart } from "@/components/charts/StackedBarChart";
 import { RecordList, RecordRow, RecordSection } from "@/components/RecordList/RecordList";
+import { SummaryPanel, Chip } from "@/components/SummaryPanel/SummaryPanel";
 import { EntityTable } from "./EntityTable";
 import {
   formatRsuMoney,
@@ -120,32 +121,43 @@ export function RsuOverview({
 
   return (
     <div className={styles.page}>
-      <div className={styles.tileRow}>
-        <div className={styles.tile}>
-          <span className={styles.tileLabel}>Yours now</span>
-          <span className={styles.tileValue}>{formatRsuMoney(totalRsuValue)}</span>
-          <span className={styles.tileCaption}>{shares(heldShares)} delivered to you</span>
-        </div>
-        {pendingSettlement.shares > 0 && (
-          <div className={styles.tile}>
-            <span className={styles.tileLabel}>Waiting to settle</span>
-            <span className={styles.tileValue}>{formatRsuMoney(pendingSettlement.currentValue)}</span>
-            <span className={styles.tileCaption}>{shares(pendingSettlement.shares)} vested, not yet delivered</span>
-          </div>
-        )}
-        {unvested.shares > 0 && (
-          <div className={styles.tile}>
-            <span className={styles.tileLabel}>Still vesting</span>
-            <span className={styles.tileValue}>{formatRsuMoney(unvested.currentValue)}</span>
-            <span className={styles.tileCaption}>
-              {shares(unvested.shares)} ·{" "}
-              <span className={unvested.delta >= 0 ? styles.money : styles.debtColor}>
-                {signedPct(unvested.pct)} {unvested.delta >= 0 ? "above" : "below"} grant price
-              </span>
-            </span>
-          </div>
-        )}
-      </div>
+      <SummaryPanel
+        metrics={[
+          {
+            key: "yours",
+            label: "Yours now",
+            value: formatRsuMoney(totalRsuValue),
+            sub: `${shares(heldShares)} delivered to you`,
+          },
+          ...(pendingSettlement.shares > 0
+            ? [
+                {
+                  key: "waiting",
+                  label: "Waiting to settle",
+                  value: formatRsuMoney(pendingSettlement.currentValue),
+                  sub: `${shares(pendingSettlement.shares)} vested, not yet delivered`,
+                },
+              ]
+            : []),
+          ...(unvested.shares > 0
+            ? [
+                {
+                  key: "vesting",
+                  label: "Still vesting",
+                  value: formatRsuMoney(unvested.currentValue),
+                  sub: (
+                    <>
+                      <span>{shares(unvested.shares)}</span>
+                      <Chip tone={unvested.delta >= 0 ? "up" : "down"}>
+                        {signedPct(unvested.pct)} {unvested.delta >= 0 ? "above" : "below"} grant price
+                      </Chip>
+                    </>
+                  ),
+                },
+              ]
+            : []),
+        ]}
+      />
 
       {next && (
         <RecordSection title="Coming up" description="Upcoming vests by month across all grants, valued at today's price.">

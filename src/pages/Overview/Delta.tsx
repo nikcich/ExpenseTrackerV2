@@ -1,6 +1,6 @@
 import { formatPercent } from "@/utils/utils";
+import { Chip } from "@/components/SummaryPanel/SummaryPanel";
 import styles from "./Overview.module.scss";
-import chipStyles from "./SummaryPanel.module.scss";
 
 export function Delta({
   current,
@@ -19,16 +19,14 @@ export function Delta({
   }
   const pct = ((current - previous) / Math.abs(previous)) * 100;
   const rounded = Math.round(pct);
-  if (rounded === 0) {
-    return chip ? <span className={`${chipStyles.chip} ${chipStyles.chipFlat}`}>no change</span> : <span className={styles.delta}>0%</span>;
-  }
+  if (rounded === 0) return chip ? <Chip tone="flat">no change</Chip> : <span className={styles.delta}>0%</span>;
   const isUp = current > previous;
   const good = isUp === goodUp;
   if (chip) {
     return (
-      <span className={`${chipStyles.chip} ${good ? chipStyles.chipUp : chipStyles.chipDown}`}>
+      <Chip tone={good ? "up" : "down"}>
         {isUp ? "↑" : "↓"} {formatPercent(Math.abs(pct))}
-      </span>
+      </Chip>
     );
   }
   const cls = good ? styles.deltaUp : styles.deltaDown;

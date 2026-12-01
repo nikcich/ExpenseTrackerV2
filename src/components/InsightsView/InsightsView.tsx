@@ -9,6 +9,7 @@ import { byGroup, getExpenseKind, ExpenseKind, tagLabel } from "@/utils/expense-
 import { FiChevronLeft, FiChevronRight, FiInbox } from "react-icons/fi";
 import { format } from "date-fns";
 import { SummaryCards } from "@/pages/Overview/SummaryCards";
+import { SummaryPanel, type PanelMetric } from "@/components/SummaryPanel/SummaryPanel";
 import { RecordList, RecordRow, RecordSection } from "@/components/RecordList/RecordList";
 import { setSelection } from "@/store/SelectionStore";
 import { enableOverlay, Overlay } from "@/store/OverlayStore";
@@ -226,14 +227,8 @@ export function InsightsView({
     enableOverlay(Overlay.EditModal);
   };
 
-  const groupValueClass =
-    groupKind === "income"
-      ? styles.valuePos
-      : groupKind === "savings"
-        ? styles.valueNeutral
-        : groupTotal < 0
-          ? styles.valuePos
-          : "";
+  const groupTone: PanelMetric["tone"] =
+    groupKind === "income" ? "pos" : groupKind === "savings" ? "warn" : groupTotal < 0 ? "pos" : undefined;
 
   return (
     <>
@@ -270,37 +265,45 @@ export function InsightsView({
       </div>
 
       {variant === "group" ? (
-        <div className={styles.summaryRow}>
-          <div className={styles.summaryCard}>
-            <span className={styles.cardLabel}>
-              {groupKind === "income" ? "Income" : groupKind === "savings" ? "Savings" : groupTotal < 0 ? "Net reimbursed" : "Total spent"}
-            </span>
-            <span className={`${styles.cardValue} ${groupValueClass}`}>{formatCurrency(Math.abs(groupTotal))}</span>
-            <span className={styles.cardCaption}>
-              {groupKind === "income"
-                ? "received in this group"
-                : groupKind === "savings"
-                  ? "moved to savings"
-                  : groupTotal < 0
-                    ? "refunds outweighed spending"
-                    : "across everything in this group"}
-            </span>
-          </div>
-          {meta && (
-            <div className={styles.summaryCard}>
-              <span className={styles.cardLabel}>Per day</span>
-              <span className={styles.cardValue}>{formatCurrency(Math.abs(groupTotal) / meta.spanDays)}</span>
-              <span className={styles.cardCaption}>over {meta.spanDays} {meta.spanDays === 1 ? "day" : "days"}</span>
-            </div>
-          )}
-          {meta?.biggestExpense && (
-            <div className={styles.summaryCard}>
-              <span className={styles.cardLabel}>Largest</span>
-              <span className={styles.cardValue}>{formatCurrency(meta.biggestExpense.amount)}</span>
-              <span className={styles.cardCaption}>{meta.biggestExpense.description}</span>
-            </div>
-          )}
-        </div>
+        <SummaryPanel
+          metrics={[
+            {
+              key: "total",
+              label:
+                groupKind === "income" ? "Income" : groupKind === "savings" ? "Savings" : groupTotal < 0 ? "Net reimbursed" : "Total spent",
+              value: formatCurrency(Math.abs(groupTotal)),
+              tone: groupTone,
+              sub:
+                groupKind === "income"
+                  ? "received in this group"
+                  : groupKind === "savings"
+                    ? "moved to savings"
+                    : groupTotal < 0
+                      ? "refunds outweighed spending"
+                      : "across everything in this group",
+            },
+            ...(meta
+              ? [
+                  {
+                    key: "perDay",
+                    label: "Per day",
+                    value: formatCurrency(Math.abs(groupTotal) / meta.spanDays),
+                    sub: `over ${meta.spanDays} ${meta.spanDays === 1 ? "day" : "days"}`,
+                  },
+                ]
+              : []),
+            ...(meta?.biggestExpense
+              ? [
+                  {
+                    key: "largest",
+                    label: "Largest",
+                    value: formatCurrency(meta.biggestExpense.amount),
+                    sub: meta.biggestExpense.description,
+                  },
+                ]
+              : []),
+          ]}
+        />
       ) : (
         <SummaryCards
           realIncome={stats.income}

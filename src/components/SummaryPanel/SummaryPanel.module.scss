@@ -3,6 +3,7 @@
 .panel {
   display: flex;
   flex-direction: column;
+  flex-shrink: 0;
   overflow: hidden;
   text-align: left;
   background: var(--bg-panel);
@@ -19,9 +20,13 @@
   }
 }
 
+.mainSingle {
+  display: block;
+}
+
 .stats {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr));
 }
 
 .metric {
@@ -36,17 +41,6 @@
   background: transparent;
   border: none;
   border-left: 1px solid var(--border-subtle);
-  cursor: pointer;
-  transition: background 0.15s;
-
-  &:hover {
-    background: var(--bg-elevated);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--accent-primary);
-    outline-offset: -2px;
-  }
 
   @include mobile {
     gap: 0.3rem;
@@ -58,13 +52,32 @@
   }
 }
 
+button.metric {
+  cursor: pointer;
+  transition: background 0.15s;
+
+  &:hover {
+    background: var(--bg-elevated);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--accent-primary);
+    outline-offset: -2px;
+  }
+}
+
 .hero {
-  border-left: none;
   gap: 0.5rem;
   padding: 1.4rem 1.75rem 1.3rem;
+  border-left: none;
 
   @include mobile {
     padding: 1.1rem 1rem 1rem;
+  }
+}
+
+.hasStats .hero {
+  @include mobile {
     border-bottom: 1px solid var(--border-subtle);
   }
 }
@@ -88,6 +101,7 @@
   letter-spacing: -0.015em;
   font-variant-numeric: tabular-nums;
   color: var(--fg-default);
+  overflow-wrap: anywhere;
 
   @include mobile {
     font-size: 1.15rem;
@@ -103,16 +117,11 @@
   }
 }
 
-.pos {
-  color: var(--fg-success);
-}
-
-.neg {
-  color: var(--fg-error);
-}
-
-.neutral {
-  color: var(--fg-warning);
+.note {
+  font-size: 0.9rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--text-secondary);
 }
 
 .sub {
@@ -122,6 +131,7 @@
   gap: 0.3rem 0.5rem;
   min-height: 1.4rem;
   font-size: 0.8rem;
+  line-height: 1.4;
   color: var(--text-secondary);
 }
 
@@ -142,8 +152,8 @@
   }
 
   @include mobile {
-    padding: 0.7rem 1rem;
     flex-direction: column;
+    padding: 0.7rem 1rem;
   }
 }
 
@@ -172,4 +182,17 @@
 .chipFlat {
   color: var(--text-secondary);
   background: var(--bg-elevated);
+}
+
+// Declared last so they win over the base colors above at equal specificity.
+.pos {
+  color: var(--fg-success);
+}
+
+.neg {
+  color: var(--fg-error);
+}
+
+.warn {
+  color: var(--fg-warning);
 }
