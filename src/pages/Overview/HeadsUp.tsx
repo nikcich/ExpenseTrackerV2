@@ -1,7 +1,7 @@
 import { memo, useMemo, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
-import { FiAlertTriangle, FiCheckCircle, FiChevronRight, FiTag, FiTrendingDown, FiZap } from "react-icons/fi";
-import { addDays, format, isValid, parseISO, startOfDay } from "date-fns";
+import { FiAlertTriangle, FiBookOpen, FiCheckCircle, FiChevronRight, FiTag, FiTrendingDown, FiZap } from "react-icons/fi";
+import { addDays, format, isValid, parseISO, startOfDay, subMonths } from "date-fns";
 import { useExpenses, useIncome } from "@/hooks/expenses";
 import { useBudgets, useForecastConfig } from "@/store/store";
 import { useSettingsStore } from "@/store/SettingsStore";
@@ -31,6 +31,7 @@ type Item = {
 const WARN_AT = 0.85;
 const SEVERITY: Record<Tone, number> = { bad: 0, warn: 1, info: 2, good: 3 };
 const MAX_ITEMS = 4;
+const REVIEW_DAYS = 7;
 
 const useForecastWarning = (enabled: boolean): Item | null => {
   const navigate = useNavigate();
@@ -190,13 +191,28 @@ export const HeadsUp = memo(function HeadsUp({
     };
   }, [periodExpenses]);
 
+  const reviewItem = useMemo((): Item | null => {
+    if (mode !== "MONTHLY") return null;
+    const target = isCurrent ? (new Date().getDate() <= REVIEW_DAYS ? subMonths(period, 1) : null) : period;
+    if (!target || (!isCurrent && periodExpenses.length === 0)) return null;
+    const name = format(target, "MMMM");
+    return {
+      id: "review",
+      tone: "info",
+      icon: <FiBookOpen />,
+      title: isCurrent ? `Your ${name} review is ready` : `See your ${name} review`,
+      detail: "what changed, budgets and highlights",
+      onClick: () => navigate(`${Pages.Review}?month=${monthKey(target)}`),
+    };
+  }, [mode, isCurrent, period, periodExpenses.length, navigate]);
+
   const items = useMemo(
     () =>
-      [forecastWarning, budgetItem, anomalyItem, untaggedItem]
+      [forecastWarning, budgetItem, anomalyItem, reviewItem, untaggedItem]
         .filter((i): i is Item => i !== null)
         .sort((a, b) => SEVERITY[a.tone] - SEVERITY[b.tone])
         .slice(0, MAX_ITEMS),
-    [forecastWarning, budgetItem, anomalyItem, untaggedItem],
+    [forecastWarning, budgetItem, anomalyItem, reviewItem, untaggedItem],
   );
 
   if (items.length === 0) return null;

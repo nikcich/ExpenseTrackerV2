@@ -52,6 +52,14 @@ const emptyStateConfig: Record<string, { title: string; description: string }> =
     title: "No expenses yet",
     description: "Import a CSV file or add an expense by hand so unusual spending can be spotted.",
   },
+  "/recurring": {
+    title: "No expenses yet",
+    description: "Import a few months of transactions and subscriptions and bills that repeat will show up here.",
+  },
+  "/review": {
+    title: "Nothing to review yet",
+    description: "Import a CSV file or add transactions by hand to get a monthly review.",
+  },
 };
 
 const formatRange = ([start, end]: [number, number]): string => {

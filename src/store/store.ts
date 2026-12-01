@@ -1,4 +1,4 @@
-import { BalanceSnapshot, BudgetLine, Expense, BudgetMap, BalanceSnapshotsMap, DynamicCsvDefinition, ForecastConfigData, Grant, GrantMap, ImportHistory, KnownStoreKeys, RsuVest, RsuVestsMap, RsuSettlement, RsuSettlementsMap, Sale, SalesMap, SsdiConfig, SsdiPayPeriod, Stock, StockMap, StoreExpenseMap } from "../types/types";
+import { BalanceSnapshot, BudgetLine, CategorizeRule, CategorizeRuleMap, Expense, BudgetMap, BalanceSnapshotsMap, DynamicCsvDefinition, ForecastConfigData, Grant, GrantMap, ImportHistory, KnownStoreKeys, RsuVest, RsuVestsMap, RsuSettlement, RsuSettlementsMap, Sale, SalesMap, SsdiConfig, SsdiPayPeriod, Stock, StockMap, StoreExpenseMap } from "../types/types";
 import { createDebouncedObservableHook, createObservableHook, createStoreHook } from "../utils/utils";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { BehaviorSubject } from "rxjs";
@@ -367,6 +367,63 @@ export function useBudgets() {
   }, [value, setValue]);
 
   return { budgets, addBudget, updateBudget, removeBudget };
+}
+
+const [useCategorizeRulesStore] = createStoreHook<CategorizeRuleMap>({
+  key: KnownStoreKeys.CategorizeRules,
+  defaultValue: {},
+});
+
+const sameRule = (a: Pick<CategorizeRule, "match" | "field">, b: Pick<CategorizeRule, "match" | "field">) =>
+  a.field === b.field && a.match.trim().toLowerCase() === b.match.trim().toLowerCase();
+
+export function useCategorizeRules() {
+  const { value, setValue } = useCategorizeRulesStore();
+  const rules = useMemo(
+    () => Object.values(value ?? {}).sort((a, b) => a.match.localeCompare(b.match)),
+    [value],
+  );
+
+  const saveRules = useCallback(
+    (incoming: Omit<CategorizeRule, "id" | "createdAt">[]) => {
+      const next = { ...(value ?? {}) };
+      const now = new Date().toISOString();
+      for (const rule of incoming) {
+        const existing = Object.values(next).find((r) => sameRule(r, rule));
+        if (existing) next[existing.id] = { ...existing, value: rule.value };
+        else {
+          const id = crypto.randomUUID();
+          next[id] = { ...rule, id, createdAt: now };
+        }
+      }
+      setValue(next);
+    },
+    [value, setValue],
+  );
+
+  const updateRule = useCallback(
+    (rule: CategorizeRule) => {
+      setValue({ ...(value ?? {}), [rule.id]: rule });
+    },
+    [value, setValue],
+  );
+
+  const removeRule = useCallback(
+    (id: string) => {
+      if (!value) return;
+      const next = { ...value };
+      delete next[id];
+      setValue(next);
+    },
+    [value, setValue],
+  );
+
+  const restoreRules = useCallback(
+    (list: CategorizeRule[]) => setValue(Object.fromEntries(list.map((r) => [r.id, r]))),
+    [setValue],
+  );
+
+  return { rules, saveRules, updateRule, removeRule, restoreRules };
 }
 
 registerProfileReset(() => setInstantBrushRange(undefined));

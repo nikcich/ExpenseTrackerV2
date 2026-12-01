@@ -11,4 +11,6 @@ export enum Pages {
   Groups = "/groups",
   Anomalies = "/anomalies",
   Budget = "/budget",
+  Recurring = "/recurring",
+  Review = "/review",
 }

@@ -29,6 +29,7 @@ const MAP_KEYS = [
   "balance_snapshots",
   "ssdi_pay_periods",
   "budgets",
+  "categorize_rules",
 ];
 const ID_ARRAY_KEYS = ["custom_csv_definitions"];
 const STRING_SET_KEYS = ["import_history"];

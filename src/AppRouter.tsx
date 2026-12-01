@@ -20,6 +20,8 @@ import { SSDI } from "./pages/SSDI/SSDI";
 import { SelectionInsights } from "./pages/SelectionInsights/SelectionInsights";
 import { Groups } from "./pages/Groups/Groups";
 import { Anomalies } from "./pages/Anomalies/Anomalies";
+import { Recurring } from "./pages/Recurring/Recurring";
+import { Review } from "./pages/Review/Review";
 import { Budget } from "./pages/Budget/Budget";
 import { ExpenseTrackerServiceProvider } from "./services/ServiceProvider";
 import { AppShell } from "./components/AppShell/AppShell";
@@ -101,6 +103,16 @@ export function AppRouter() {
           <Route
             path={Pages.Budget}
             element={<RouteComponent element={<Budget />} />}
+          />
+
+          <Route
+            path={Pages.Recurring}
+            element={<RouteComponent element={<Recurring />} />}
+          />
+
+          <Route
+            path={Pages.Review}
+            element={<RouteComponent element={<Review />} />}
           />
         </Routes>
       </Router>
