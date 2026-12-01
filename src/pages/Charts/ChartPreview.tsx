@@ -1,8 +1,8 @@
 import { ChartWidgetType } from "@/store/ChartsStore";
 
-const EXPENSES = "#bb0000";
-const INCOME = "#00a100";
-const SAVINGS = "#ffd000";
+const EXPENSES = "#ff6b6b";
+const INCOME = "#34d399";
+const SAVINGS = "#fbbf24";
 const SANKEY_GREY = "#8a8a8a";
 
 type Segment = { color: string; height: number };

@@ -17,6 +17,7 @@ export interface LegendEntry {
   name: string;
   color: string;
   dimmed?: boolean;
+  dashed?: boolean;
   onToggle?: () => void;
 }
 
@@ -59,7 +60,11 @@ function Legend({
         >
           <span
             className={swatch === "line" ? styles.legendSwatchLine : styles.legendSwatch}
-            style={{ backgroundColor: item.color }}
+            style={
+              swatch === "line" && item.dashed
+                ? { backgroundImage: `linear-gradient(to right, ${item.color} 55%, transparent 55%)`, backgroundSize: "6px 100%" }
+                : { backgroundColor: item.color }
+            }
           />
           {item.name}
         </span>
@@ -70,10 +75,10 @@ function Legend({
 
 export function ChartShell({
   legend = true,
-  legendDirection = "v",
+  legendDirection = "h",
   legendItems,
   legendSwatch = "square",
-  legendAlign = "center",
+  legendAlign = "start",
   margin,
   hasData,
   children,

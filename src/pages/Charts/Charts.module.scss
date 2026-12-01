@@ -125,20 +125,14 @@
 
 .widgetControls {
   display: flex;
-  justify-content: space-between;
   align-items: center;
   gap: 0.5rem;
-  margin-bottom: 0.5rem;
+  margin-bottom: 0.75rem;
 }
 
 .yearLabel {
   font-size: 0.8rem;
   color: var(--chakra-colors-fg-muted);
-}
-
-.yearVs {
-  font-size: 0.75rem;
-  color: var(--chakra-colors-fg-subtle);
 }
 
 @include mobile {

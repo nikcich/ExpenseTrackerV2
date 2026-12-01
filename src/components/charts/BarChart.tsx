@@ -3,11 +3,14 @@ import { scaleBand, scaleLinear } from "d3-scale";
 import sharedStyles from "./ChartPrimitives.module.scss";
 import styles from "./BarChart.module.scss";
 import { ChartShell, ValueAxis, type LegendEntry, type Margin } from "./ChartPrimitives";
-import { catBandTick } from "./chartScaleUtils";
+import { barPath, catBandTick, tickRotation } from "./chartScaleUtils";
 import { ChartOpenPayload } from "./StackedBarChart";
 import { formatTooltipMoney, TooltipTitle, TooltipRow } from "./ChartTooltip";
 
 type Datum = string | number | Date | null;
+
+const MAX_BAR_PX = 48;
+const BAR_RADIUS = 4;
 
 interface BarChartProps<T extends Datum> {
   x: T[];
@@ -36,7 +39,7 @@ export const BarChart = <T extends Datum>({
   barCharts,
   horizontal = false,
   legend = true,
-  legendDirection = "v",
+  legendDirection = "h",
   threshold,
   xTickColors,
   onOpen,
@@ -55,7 +58,7 @@ export const BarChart = <T extends Datum>({
     return {
       top: 10,
       right: 20,
-      bottom: 60,
+      bottom: 50,
       left: 45,
     };
   }, [horizontal, x]);
@@ -175,19 +178,23 @@ function Graph<T extends Datum>({
   );
 
   const zeroPx = valScale(0);
+  const [hovered, setHovered] = useState<string | null>(null);
 
   const bandWidth = catScale.bandwidth();
-  const groupPad = bandWidth * 0.08;
+  const groupPad = Math.min(6, bandWidth * 0.08);
   const barWidth = Math.max(
     1,
-    (bandWidth - groupPad * (barCharts.length - 1)) / barCharts.length
+    Math.min(MAX_BAR_PX, (bandWidth - groupPad * (barCharts.length - 1)) / barCharts.length)
   );
+  const groupWidth = barWidth * barCharts.length + groupPad * (barCharts.length - 1);
+  const groupOffset = (bandWidth - groupWidth) / 2;
 
   const yTicks = useMemo(() => valScale.ticks(5), [valScale]);
   const xTicks = useMemo(
     () => catScale.domain().filter((_, i) => (horizontal ? true : catBandTick(i, catLabels.length, innerWidth))),
     [catScale, horizontal, catLabels.length, innerWidth]
   );
+  const rotation = horizontal ? 0 : tickRotation(xTicks, innerWidth / Math.max(1, xTicks.length));
 
   return (
     <>
@@ -226,10 +233,10 @@ function Graph<T extends Datum>({
               key={label}
               x={cx}
               y={cy + 15}
-              textAnchor="middle"
               fill={color}
-              fontSize={10}
-              transform={`rotate(-20 ${cx} ${cy + 15})`}
+              style={{ fontSize: 10 }}
+              textAnchor={rotation ? "end" : "middle"}
+              transform={rotation ? `rotate(${rotation} ${cx} ${cy + 15})` : undefined}
             >
               {label}
             </text>
@@ -241,8 +248,8 @@ function Graph<T extends Datum>({
             className={sharedStyles.axisText}
             x={cx}
             y={cy + 17}
-            textAnchor="middle"
-            transform={`rotate(-20 ${cx} ${cy + 17})`}
+            textAnchor={rotation ? "end" : "middle"}
+            transform={rotation ? `rotate(${rotation} ${cx} ${cy + 17})` : undefined}
           >
             {label}
           </text>
@@ -253,7 +260,7 @@ function Graph<T extends Datum>({
         catLabels.map((label, i) => {
           const value = Number(chart.y[i]) || 0;
           const start = (labelIndex: string) =>
-            (catScale(labelIndex) ?? 0) + groupPad + s * (barWidth + groupPad);
+            (catScale(labelIndex) ?? 0) + groupOffset + s * (barWidth + groupPad);
           let px: number;
           let py: number;
           let pw: number;
@@ -273,16 +280,14 @@ function Graph<T extends Datum>({
             pw = barWidth;
             ph = len;
           }
+          const key = `${chart.name}-${label}`;
           return (
-            <rect
-              key={`${chart.name}-${label}`}
-              className={styles.bar}
-              x={px}
-              y={py}
-              width={Math.max(0, pw)}
-              height={Math.max(0, ph)}
-              rx={2}
-              fill={chart.color}
+            <path
+              key={key}
+              className={onOpen ? `${styles.bar} ${styles.barClickable}` : styles.bar}
+              d={barPath(px, py, Math.max(0, pw), Math.max(0, ph), value < 0 ? 0 : BAR_RADIUS, horizontal ? "right" : "top")}
+              style={{ fill: chart.color, opacity: hovered && hovered !== key ? 0.45 : 1 }}
+              onMouseEnter={() => setHovered(key)}
               onMouseMove={(e) =>
                 onShow(e.clientX, e.clientY, (
                   <>
@@ -295,8 +300,11 @@ function Graph<T extends Datum>({
                   </>
                 ))
               }
-              onMouseLeave={onHide}
-              onDoubleClick={() =>
+              onMouseLeave={() => {
+                setHovered(null);
+                onHide();
+              }}
+              onClick={() =>
                 onOpen?.({
                   category: chart.name,
                   period: String(x[i]),

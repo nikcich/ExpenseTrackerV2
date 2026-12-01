@@ -3,13 +3,16 @@ import { scaleBand, scaleLinear } from "d3-scale";
 import sharedStyles from "./ChartPrimitives.module.scss";
 import styles from "./StackedBarChart.module.scss";
 import { ChartShell, ValueAxis, type LegendEntry, type Margin } from "./ChartPrimitives";
-import { catBandTick } from "./chartScaleUtils";
+import { barPath, catBandTick, tickRotation } from "./chartScaleUtils";
 import { chartDateCompare } from "@/utils/utils";
 import { colorForName } from "@/utils/colors";
 import { ChartOpenPayload } from "@/utils/custom-filter";
 import { formatTooltipMoney, TooltipTitle, TooltipRow } from "./ChartTooltip";
 
 type Datum = string | number | Date | null;
+
+const MAX_BAR_PX = 64;
+const BAR_RADIUS = 4;
 
 type Data = {
   x: Datum[];
@@ -52,8 +55,8 @@ export const parseStackedFormat = (
 export const StackedBarChart = memo(function StackedBarChart({
   data,
   legend = true,
-  legendDirection = "v",
-  legendAlign = "center",
+  legendDirection = "h",
+  legendAlign = "start",
   onOpen,
   tooltipValueFormat = formatTooltipMoney,
   axisValueFormat,
@@ -79,7 +82,7 @@ export const StackedBarChart = memo(function StackedBarChart({
 
   const visibleData = useMemo(() => data.filter((d) => !disabled.has(d.name)), [data, disabled]);
 
-  const margin: Margin = { top: 15, right: 20, bottom: 60, left: 45 };
+  const margin: Margin = { top: 15, right: 20, bottom: 50, left: 45 };
 
   const periods = useMemo(() => {
     const out: string[] = [];
@@ -203,7 +206,10 @@ function Graph({
   );
 
   const bandWidth = catScale.bandwidth();
-  const barWidth = Math.max(1, bandWidth);
+  const barWidth = Math.max(1, Math.min(MAX_BAR_PX, bandWidth));
+  const barOffset = (bandWidth - barWidth) / 2;
+  const rotation = tickRotation(xTicks, innerWidth / Math.max(1, xTicks.length));
+  const [hovered, setHovered] = useState<string | null>(null);
 
   return (
     <>
@@ -226,8 +232,8 @@ function Graph({
             className={sharedStyles.axisText}
             x={cx}
             y={cy + 17}
-            textAnchor="middle"
-            transform={`rotate(-20 ${cx} ${cy + 17})`}
+            textAnchor={rotation ? "end" : "middle"}
+            transform={rotation ? `rotate(${rotation} ${cx} ${cy + 17})` : undefined}
           >
             {label}
           </text>
@@ -244,21 +250,19 @@ function Graph({
           .sort((a, b) => b.value - a.value);
 
         let cum = 0;
-        const cx = plotX + (catScale(period) ?? 0);
-        return segments.map((seg) => {
+        const cx = plotX + (catScale(period) ?? 0) + barOffset;
+        return segments.map((seg, si) => {
           const startPx = valScale(cum);
           cum += seg.value;
           const endPx = valScale(cum);
           const color = colorForName(seg.name);
           return (
-            <rect
+            <path
               key={`${seg.name}-${period}`}
-              className={styles.segment}
-              x={cx}
-              y={endPx}
-              width={barWidth}
-              height={startPx - endPx}
-              fill={color}
+              className={onOpen ? `${styles.segment} ${styles.clickable}` : styles.segment}
+              d={barPath(cx, endPx, barWidth, startPx - endPx, si === segments.length - 1 ? BAR_RADIUS : 0, "top")}
+              style={{ fill: color, opacity: hovered && hovered !== seg.name ? 0.35 : 1 }}
+              onMouseEnter={() => setHovered(seg.name)}
               onMouseMove={(e) =>
                 onShow(e.clientX, e.clientY, (
                   <>
@@ -271,8 +275,11 @@ function Graph({
                   </>
                 ))
               }
-              onMouseLeave={onHide}
-              onDoubleClick={() =>
+              onMouseLeave={() => {
+                setHovered(null);
+                onHide();
+              }}
+              onClick={() =>
                 onOpen?.({
                   category: seg.name,
                   period: String(period),

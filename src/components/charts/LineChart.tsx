@@ -1,4 +1,4 @@
-import { memo, useMemo, type ReactNode } from "react";
+import { memo, useMemo, useState, type ReactNode } from "react";
 import { scaleBand, scaleLinear } from "d3-scale";
 import {
   line as d3line,
@@ -9,7 +9,7 @@ import {
 } from "d3-shape";
 import styles from "./ChartPrimitives.module.scss";
 import { ChartShell, ValueAxis, type LegendEntry, type Margin } from "./ChartPrimitives";
-import { catBandTick } from "./chartScaleUtils";
+import { catBandTick, tickRotation } from "./chartScaleUtils";
 import { formatTooltipMoney, TooltipTitle, TooltipRow } from "./ChartTooltip";
 
 type Datum = string | number | Date | null;
@@ -30,6 +30,7 @@ interface LineChartItem {
   name: string;
   y: (number | null)[];
   color: string;
+  dashed?: boolean;
 }
 
 export const LineChart = memo(function LineChart<T extends Datum>({
@@ -37,21 +38,21 @@ export const LineChart = memo(function LineChart<T extends Datum>({
   barCharts,
   horizontal = false,
   legend = true,
-  legendDirection = "v",
-  legendAlign = "center",
+  legendDirection = "h",
+  legendAlign = "start",
   lineShape = "linear",
   tooltipValueFormat = formatTooltipMoney,
   axisValueFormat,
 }: LineChartProps<T>) {
   const margin: Margin = {
-    top: 20,
+    top: 16,
     right: 20,
-    bottom: legend ? 55 : 40,
+    bottom: 44,
     left: 45,
   };
 
   const legendItems: LegendEntry[] = useMemo(
-    () => barCharts.map((c) => ({ name: c.name, color: c.color })),
+    () => barCharts.map((c) => ({ name: c.name, color: c.color, dashed: c.dashed })),
     [barCharts]
   );
 
@@ -164,6 +165,18 @@ function Graph<T extends Datum>({
     () => catScale.domain().filter((_, i) => catBandTick(i, labels.length, innerWidth)),
     [catScale, labels.length, innerWidth]
   );
+  const rotation = horizontal ? 0 : tickRotation(xTicks, innerWidth / Math.max(1, xTicks.length));
+  const [active, setActive] = useState<number | null>(null);
+  const xAt = (i: number) => plotX + (catScale(labels[i]) ?? 0) + catScale.bandwidth() / 2;
+
+  const nearestIndex = (clientX: number, rect: DOMRect) => {
+    const px = ((clientX - rect.left) / rect.width) * (plotW + margin.left + margin.right);
+    let best = 0;
+    for (let i = 1; i < labels.length; i++) {
+      if (Math.abs(xAt(i) - px) < Math.abs(xAt(best) - px)) best = i;
+    }
+    return best;
+  };
 
   return (
     <>
@@ -199,9 +212,9 @@ function Graph<T extends Datum>({
             key={label}
             className={styles.axisText}
             x={cx}
-            y={cy + 24}
-            textAnchor="middle"
-            transform={`rotate(-20 ${cx} ${cy + 24})`}
+            y={cy + 18}
+            textAnchor={rotation ? "end" : "middle"}
+            transform={rotation ? `rotate(${rotation} ${cx} ${cy + 18})` : undefined}
           >
             {label}
           </text>
@@ -216,45 +229,72 @@ function Graph<T extends Datum>({
             d={path ?? ""}
             fill="none"
             stroke={series.color}
-            strokeWidth={3}
+            strokeWidth={2.25}
+            strokeLinejoin="round"
+            strokeLinecap="round"
+            strokeDasharray={series.dashed ? "5 5" : undefined}
           />
         );
       })}
 
-      {data.map((series) =>
-        series.y
-          .map((value, i): { value: number; i: number } | null =>
-            value == null ? null : { value, i }
-          )
-          .filter((d): d is { value: number; i: number } => d != null)
-          .map(({ value, i }) => {
-            const cx =
-              plotX + (catScale(labels[i]) ?? 0) + catScale.bandwidth() / 2;
-            const cy = valScale(value);
+      {active !== null && labels[active] !== undefined && (
+        <g pointerEvents="none">
+          <line
+            className={styles.crosshair}
+            x1={xAt(active)}
+            x2={xAt(active)}
+            y1={plotY}
+            y2={plotY + plotH}
+          />
+          {data.map((series) => {
+            const v = series.y[active];
+            if (v == null) return null;
             return (
               <circle
-                key={`${series.name}-${labels[i]}`}
-                cx={cx}
-                cy={cy}
-                r={10}
-                fill="transparent"
-                onMouseMove={(e) =>
-                  onShow(e.clientX, e.clientY, (
-                    <>
-                      <TooltipTitle>{String(x[i])}</TooltipTitle>
-                      <TooltipRow
-                        color={series.color}
-                        label={series.name}
-                        value={tooltipValueFormat(value)}
-                      />
-                    </>
-                  ))
-                }
-                onMouseLeave={onHide}
+                key={series.name}
+                cx={xAt(active)}
+                cy={valScale(v)}
+                r={4}
+                style={{ fill: series.color, stroke: "var(--bg-base)", strokeWidth: 2 }}
               />
             );
-          })
+          })}
+        </g>
       )}
+
+      <rect
+        x={plotX}
+        y={plotY}
+        width={plotW}
+        height={plotH}
+        fill="transparent"
+        onMouseMove={(e) => {
+          const svg = (e.currentTarget as SVGRectElement).ownerSVGElement;
+          if (!svg || labels.length === 0) return;
+          const i = nearestIndex(e.clientX, svg.getBoundingClientRect());
+          setActive(i);
+          const rows = data.filter((series) => series.y[i] != null);
+          onShow(
+            e.clientX,
+            e.clientY,
+            <>
+              <TooltipTitle>{String(x[i])}</TooltipTitle>
+              {rows.map((series) => (
+                <TooltipRow
+                  key={series.name}
+                  color={series.color}
+                  label={series.name}
+                  value={tooltipValueFormat(series.y[i] as number)}
+                />
+              ))}
+            </>
+          );
+        }}
+        onMouseLeave={() => {
+          setActive(null);
+          onHide();
+        }}
+      />
     </>
   );
 }

@@ -8,7 +8,7 @@ export function GroupedBarChartCard({
   barCharts,
   groups,
   legend = true,
-  legendDirection = "v",
+  legendDirection = "h",
   onOpen,
 }: {
   barCharts: { name: string; y: number[]; color: string }[];

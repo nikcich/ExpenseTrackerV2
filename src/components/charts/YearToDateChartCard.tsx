@@ -7,9 +7,9 @@ export function YearToDateChartCard({
   charts,
   groups,
   legend = true,
-  legendDirection = "v",
+  legendDirection = "h",
 }: {
-  charts: { name: string; y: number[]; color: string }[];
+  charts: { name: string; y: (number | null)[]; color: string; dashed?: boolean }[];
   groups: Datum[];
   legend?: boolean;
   legendDirection?: "v" | "h";

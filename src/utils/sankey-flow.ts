@@ -1,237 +1,77 @@
 import { Expense } from "@/types/types";
 import { tagLabel } from "@/utils/expense-utils";
-import { colorForName } from "@/utils/colors";
+import { colorForName, INCOME_CHART_COLOR, SAVINGS_CHART_COLOR } from "@/utils/colors";
 import { Breakdown } from "@/components/charts/BreakdownToggle";
-import {
-  SankeyData,
-  SankeyLink,
-  SankeyNode,
-} from "@/components/Sankey/Sankey";
-
-const sumAmounts = (expenses: Expense[]): number => {
-  const num = expenses.reduce((sum, e) => sum + e.amount, 0);
-  return parseFloat(num.toFixed(2));
-};
-
-const formatMoney = (value: number) => {
-  const abs = Math.abs(value);
-
-  if (abs < 1000) {
-    return `$${value.toFixed(2)}`;
-  }
-
-  return `$${(value / 1000).toFixed(2)}k`;
-};
+import { SankeyData, SankeyLink, SankeyNode } from "@/components/Sankey/Sankey";
 
 const UNGROUPED = "Ungrouped";
+const MIN_VALUE = 0.01;
 
-const COLUMN_INCOME = 0;
-const COLUMN_MIDDLE = 0.46;
-const COLUMN_TERMINAL = 0.92;
-const BAND = 0.96;
-const NODE_GAP = 0.015;
-const TERMINAL_GAP = 0.03;
+const INCOME_COLOR = INCOME_CHART_COLOR.slice(0, 7);
+const EXPENSES_COLOR = "#3b82f6";
+const SAVINGS_COLOR = SAVINGS_CHART_COLOR.slice(0, 7);
+const LEFT_OVER_COLOR = "#14b8a6";
+const SHORTFALL_COLOR = "#9ca3af";
+
+const sumAmounts = (expenses: Expense[]): number => expenses.reduce((sum, e) => sum + e.amount, 0);
+
+const totalsBy = (expenses: Expense[], keyOf: (e: Expense) => string): [string, number][] => {
+  const totals = new Map<string, number>();
+  for (const e of expenses) {
+    const key = keyOf(e);
+    totals.set(key, (totals.get(key) ?? 0) + e.amount);
+  }
+  return [...totals.entries()]
+    .filter(([, value]) => value >= MIN_VALUE)
+    .sort(([a, av], [b, bv]) => Number(a === UNGROUPED) - Number(b === UNGROUPED) || bv - av);
+};
 
 export function buildCashFlowSankey(
   income: Expense[],
   savings: Expense[],
   trueExpenses: Expense[],
-  breakdown: Breakdown
+  breakdown: Breakdown,
 ): SankeyData {
-  const incomeTotal = sumAmounts(income);
-  const savingsTotal = sumAmounts(savings);
-  const expensesTotal = sumAmounts(trueExpenses);
+  const incomeTotal = Math.abs(sumAmounts(income));
+  const savingsTotal = Math.max(0, sumAmounts(savings));
+  const categories = totalsBy(trueExpenses, breakdown === "GROUPS" ? (e) => e.group ?? UNGROUPED : tagLabel);
+  const expensesTotal = categories.reduce((sum, [, value]) => sum + value, 0);
+  const leftOver = incomeTotal - expensesTotal - savingsTotal;
 
-  const excessTotal = incomeTotal - expensesTotal - savingsTotal;
-
-  const expenseBuckets = new Map<string, Expense[]>();
-  const addToBucket = (key: string, expense: Expense) => {
-    const bucket = expenseBuckets.get(key);
-    if (bucket) bucket.push(expense);
-    else expenseBuckets.set(key, [expense]);
-  };
-  for (const expense of trueExpenses) {
-    addToBucket(expense.group ?? UNGROUPED, expense);
-  }
-
-  const catchAllLast = (name: string) => (name === UNGROUPED ? 1 : 0);
-
-  const groups = [...expenseBuckets.entries()]
-    .map(([name, bucket]) => ({ name, bucket, total: sumAmounts(bucket) }))
-    .filter(({ total }) => total >= 0.009)
-    .sort(
-      (a, b) =>
-        catchAllLast(a.name) - catchAllLast(b.name) || b.total - a.total
-    );
-
-  const groupTags = new Map<string, { tag: string; value: number }[]>();
-  for (const { name, bucket } of groups) {
-    const byTag = new Map<string, number>();
-    for (const expense of bucket) {
-      const tag = tagLabel(expense);
-      byTag.set(tag, (byTag.get(tag) ?? 0) + expense.amount);
-    }
-    groupTags.set(
-      name,
-      [...byTag.entries()]
-        .map(([tag, value]) => ({ tag, value }))
-        .filter(({ value }) => value >= 0.009)
-        .sort((a, b) => b.value - a.value)
-    );
-  }
-
-  type Allocation = {
-    id: string;
-    label: string;
-    color: string;
-    value: number;
-  };
-  const allocations: Allocation[] = [
-    {
-      id: "expenses",
-      label: `Expenses – ${formatMoney(expensesTotal)}`,
-      color: "#3b82f6",
-      value: expensesTotal,
-    },
-  ];
-  if (savingsTotal >= 0.009) {
-    allocations.push({
-      id: "savings",
-      label: `Savings – ${formatMoney(savingsTotal)}`,
-      color: "#facc15",
-      value: savingsTotal,
-    });
-  }
-  if (excessTotal >= 0.009) {
-    allocations.push({
-      id: "excess",
-      label: `Unallocated – ${formatMoney(excessTotal)}`,
-      color: "#ff0000ff",
-      value: excessTotal,
-    });
-  }
-
-  const nodes: SankeyNode[] = [
-    {
-      id: "income",
-      label: `Income (After tax & Deductions) – ${formatMoney(Math.abs(incomeTotal))}`,
-      color: "#2ecc71",
-      x: COLUMN_INCOME,
-      y: 0.5,
-    },
-  ];
-
+  const nodes: SankeyNode[] = [];
   const links: SankeyLink[] = [];
 
-  const groupsTotal = groups.reduce((sum, g) => sum + g.total, 0);
-  const tagEntries = groups.flatMap(({ name }) =>
-    (groupTags.get(name)!).map((t) => ({ ...t, group: name }))
-  );
+  if (incomeTotal >= MIN_VALUE) nodes.push({ id: "income", label: "Income", color: INCOME_COLOR, x: 0 });
+  if (leftOver <= -MIN_VALUE) {
+    nodes.push({ id: "shortfall", label: "Beyond income", color: SHORTFALL_COLOR, x: 0 });
+  }
 
-  const mergedTags = [...tagEntries.reduce((map, { tag, value }) => {
-    map.set(tag, (map.get(tag) ?? 0) + value);
-    return map;
-  }, new Map<string, number>()).entries()]
-    .filter(([, value]) => value >= 0.009)
-    .sort((a, b) => b[1] - a[1]);
-
-  const terminalEntries =
-    breakdown === "GROUPS"
-      ? groups.map(({ name, total }) => ({
-          id: `group:${name}`,
-          label: `${name} – ${formatMoney(total)}`,
-          color: colorForName(name),
-          value: total,
-          source: "expenses" as string,
-        }))
-      : mergedTags.map(([tag, value]) => ({
-          id: `tag:${tag}`,
-          label: `${tag} – ${formatMoney(value)}`,
-          color: colorForName(tag),
-          value,
-          source: "expenses" as string,
-        }));
-
-  const terminalTotal =
-    breakdown === "GROUPS"
-      ? groupsTotal
-      : mergedTags.reduce((sum, [, value]) => sum + value, 0);
-
-  // Each column gets its own value->height scale so it can fit exactly
-  // inside BAND with its own gap, independent of the other columns. A single
-  // global scale would let the biggest column shrink every other column.
-  const colScale = (count: number, total: number, gap: number): number =>
-    count === 0 || total <= 0 ? 0 : (BAND - gap * (count - 1)) / total;
-
-  const columnXs = [COLUMN_INCOME, COLUMN_MIDDLE, COLUMN_TERMINAL];
-  const colGaps = [NODE_GAP, NODE_GAP, TERMINAL_GAP];
-  const colTotals = [
-    Math.max(incomeTotal, 0),
-    allocations.reduce((sum, a) => sum + a.value, 0),
-    terminalTotal,
-  ];
-  const colCounts = [1, allocations.length, terminalEntries.length];
-  const colScales = colCounts.map((_, i) =>
-    colScale(colCounts[i], colTotals[i], colGaps[i])
-  );
-
-  const yStack = (
-    values: number[],
-    total: number,
-    gap: number,
-    scale: number
-  ): number[] => {
-    if (scale <= 0 || total <= 0 || values.length === 0) {
-      return values.map(() => 0.5);
-    }
-    const extent = total * scale + gap * (values.length - 1);
-    let cursor = (1 - extent) / 2;
-    return values.map((value) => {
-      const height = value * scale;
-      const y = cursor + height / 2;
-      cursor += height + gap;
-      return y;
-    });
+  let incomeLeft = incomeTotal;
+  const fund = (target: string, value: number) => {
+    const fromIncome = Math.min(value, incomeLeft);
+    if (fromIncome >= MIN_VALUE) links.push({ source: "income", target, value: fromIncome });
+    if (value - fromIncome >= MIN_VALUE) links.push({ source: "shortfall", target, value: value - fromIncome });
+    incomeLeft -= fromIncome;
   };
 
-  type ColumnEntry = {
-    id: string;
-    label: string;
-    color?: string;
-    value: number;
-    source?: string;
-  };
+  if (expensesTotal >= MIN_VALUE) {
+    nodes.push({ id: "expenses", label: "Expenses", color: EXPENSES_COLOR, x: 1 });
+    fund("expenses", expensesTotal);
+  }
+  if (savingsTotal >= MIN_VALUE) {
+    nodes.push({ id: "savings", label: "Savings", color: SAVINGS_COLOR, x: 1 });
+    fund("savings", savingsTotal);
+  }
+  if (leftOver >= MIN_VALUE) {
+    nodes.push({ id: "left-over", label: "Left over", color: LEFT_OVER_COLOR, x: 1 });
+    links.push({ source: "income", target: "left-over", value: leftOver });
+  }
 
-  const pushColumn = (
-    columnIndex: number,
-    entries: ColumnEntry[],
-    defaultSource?: string
-  ) => {
-    const total = entries.reduce((sum, e) => sum + e.value, 0);
-    const ys = yStack(
-      entries.map((e) => e.value),
-      total,
-      colGaps[columnIndex],
-      colScales[columnIndex]
-    );
-    entries.forEach(({ id, label, color, value, source }, i) => {
-      nodes.push({
-        id,
-        label,
-        color,
-        x: columnXs[columnIndex],
-        y: ys[i],
-      });
-      links.push({
-        source: source ?? defaultSource ?? "income",
-        target: id,
-        value,
-      });
-    });
-  };
-
-  pushColumn(1, allocations);
-  pushColumn(2, terminalEntries);
+  for (const [name, value] of categories) {
+    const id = `category:${name}`;
+    nodes.push({ id, label: name, color: colorForName(name), x: 2 });
+    links.push({ source: "expenses", target: id, value });
+  }
 
   return { nodes, links };
 }

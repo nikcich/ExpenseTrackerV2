@@ -29,8 +29,8 @@ Existing reusable card components in `src/components/charts/`:
 - `SankeyCard` — accepts `SankeyData`
 - `YearToDateChartCard` — accepts `charts` + `groups`
 - `GroupedBarChartCard` — accepts `barCharts` + `groups`
-- `RangeIncomeExpenseChartCard` — accepts `totalExpenses`/`totalIncome`/`totalSavings`
-- `AverageSpendingCard` — accepts `traces` + optional `groupTraces` (toggle shown when provided)
+- `RangeIncomeExpenseChartCard` — accepts `totalExpenses`/`totalIncome`/`totalSavings`; renders labelled HTML comparison rows (Income / Spent / Saved with % of income), not an SVG chart
+- `AverageSpendingCard` — accepts `traces` + optional `groupTraces` (toggle shown when provided); renders a ranked list of categories ($/mo, share, bar) whose rows drill into Transactions. Spending only — savings are not included
 - `TagStackedBarChartCard` — accepts `traces` + optional `groupTraces` (toggle shown when provided)
 
 `SummaryPanel` (`src/components/SummaryPanel/`) is how a page opens with its headline numbers: one calm panel instead of a row of boxed tiles. Props: `metrics: PanelMetric[]` (`{key, label, value, tone?: "pos"|"neg"|"warn", sub?, subTone?, hint?, ariaLabel?, onClick?}`) and an optional `footer`. The **first metric is the hero** (large); the rest sit beside it as columns, stacked under the hero on phones; one metric renders alone. Keep it to 2–4 metrics, put explanations in `hint` (tooltip) rather than on screen, and pass already-formatted values (`value` can be a node, e.g. `9 <PanelNote>of 9 used</PanelNote>`). `sub` takes text or nodes (`Chip` tinted pills, a progress bar, …); give a metric `onClick` to make it a button. Used by Overview (`SummaryCards`), Budget, Forecast, Anomalies, Accounts, RSU overview, SSDI and the group detail view (`InsightsView`). Do not hand-roll `tile`/`summaryCard` rows on new pages. Tone classes are declared last in the stylesheet so they beat the base colors — keep it that way.
@@ -71,10 +71,11 @@ Pages where you create and edit records (Forecast rules, Accounts, RSU) use the 
 
 ### Charts
 
+- Shared look (`ChartPrimitives`/`chartScaleUtils`): the legend sits above the plot, left-aligned, with dot swatches (`legendDirection` defaults to `"h"`); grid lines are dotted; x labels only tilt (`tickRotation`) when they don't fit; bars use `barPath` (rounded top/right end, 4px) with a max width; hovering dims the other bars (stacked: other categories); drill-down (`onOpen`) fires on a single click. Series colors `EXPENSE_CHART_COLOR`/`INCOME_CHART_COLOR`/`SAVINGS_CHART_COLOR` in `@/utils/colors` are the soft red/green/amber used everywhere (gallery previews and the Sankey included).
 - `BarChart` — props: `x`, `barCharts: [{name, y, color}]`, `horizontal`, `legend`, `legendDirection`
-- `LineChart` — same props as BarChart (renders scatter+lines)
+- `LineChart` — same props as BarChart; series may set `dashed` (Year over year draws the comparison year dashed) and `null` values break the line (the current year stops at this month). Hover shows a crosshair with dots and one tooltip listing every series at that x
 - `StackedBarChart` — props: `data` (trace objects), `legend`, `legendDirection`. Also exports `parseStackedFormat()` utility.
-- `Sankey` — props: `data: SankeyData`. Exports `SankeyNode`, `SankeyLink`, `SankeyData` types.
+- `Sankey` — props: `data: SankeyData`. Exports `SankeyNode`, `SankeyLink`, `SankeyData` types. It owns the whole layout: a node's `x` is only its column key (sorted), nodes stack in data order, a node's size is max(inflow, outflow) (never the sum, or pass-through nodes double), and one value→pixel scale is shared by every column so ribbons keep their width end to end. Ribbons are source→target gradients that highlight on hover; labels (name + value) sit right of each node, with a reserved label column on the right. `buildCashFlowSankey` (`src/utils/sankey-flow.ts`) only supplies nodes/links: Income (stored negative, hence `Math.abs`) → Expenses / Savings / Left over → categories, plus a "Beyond income" source when spending exceeds income.
 - Chart wrapper components add card styling around the chart + forward chart-specific props (legend, legendDirection).
 
 ### Data Flow

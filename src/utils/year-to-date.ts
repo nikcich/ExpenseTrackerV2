@@ -51,15 +51,6 @@ export function groupAndSum(data: Expense[]): { group: string; total: number }[]
   return groupedData;
 }
 
-export function withTransparency(hexColor: string, rank: number, total: number) {
-  const step = 255 / (total + 1);
-  const alpha = Math.max(0, 255 - rank * step);
-
-  const alphaHex = Math.round(alpha).toString(16).padStart(2, "0");
-
-  return hexColor.slice(0, 7) + alphaHex;
-}
-
 export function createChart(
   name: string,
   color: string,

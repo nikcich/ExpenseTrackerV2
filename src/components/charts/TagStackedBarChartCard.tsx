@@ -16,7 +16,7 @@ export function TagStackedBarChartCard({
   traces,
   groupTraces,
   legend = true,
-  legendDirection = "v",
+  legendDirection = "h",
   onOpen,
 }: {
   traces: Data[];

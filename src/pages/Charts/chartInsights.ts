@@ -85,7 +85,10 @@ export function useChartInsights(): Partial<Record<ChartWidgetType, ChartInsight
       });
       const current = sum(thisYear);
       const previous = sum(lastYearToDate);
-      const change = previous > 0 ? Math.round(((current - previous) / previous) * 100) : null;
+      const earliest = allExpenses.reduce((min, e) => (e.date < min ? e.date : min), "9999");
+      const fullPreviousYear = earliest <= `${year - 1}-01-31`;
+      const change =
+        previous > 0 && fullPreviousYear ? Math.round(((current - previous) / previous) * 100) : null;
       insights["year-to-date"] = {
         value: `${formatCurrency(current)} this year`,
         caption:

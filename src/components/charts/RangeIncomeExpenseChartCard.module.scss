@@ -1,0 +1,97 @@
+@use "breakpoints" as *;
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: 1.75rem;
+  width: 100%;
+  max-width: 64rem;
+  padding: 2rem 0;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 5rem minmax(0, 1fr) 9.5rem;
+  align-items: center;
+  gap: 1.25rem;
+}
+
+.label {
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.track {
+  height: 2.25rem;
+  display: flex;
+}
+
+.bar {
+  height: 100%;
+  min-width: 4px;
+  border-radius: 0 0.5rem 0.5rem 0;
+  transform-origin: left center;
+}
+
+.value {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  font-size: 1.1rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.share {
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--text-tertiary);
+}
+
+.entering .bar {
+  animation: grow 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.entering .row:nth-child(2) .bar {
+  animation-delay: 0.06s;
+}
+
+.entering .row:nth-child(3) .bar {
+  animation-delay: 0.12s;
+}
+
+@keyframes grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .entering .bar {
+    animation: none;
+  }
+}
+
+@include mobile {
+  .rows {
+    gap: 1.25rem;
+    padding: 1rem 0;
+  }
+
+  .row {
+    grid-template-columns: 1fr auto;
+    gap: 0.4rem 0.75rem;
+  }
+
+  .track {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    height: 1.5rem;
+  }
+
+  .value {
+    align-items: flex-end;
+  }
+}

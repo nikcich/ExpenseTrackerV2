@@ -45,7 +45,6 @@ import {
   filterAllExpensesYear,
   getYearsInRange,
   groupAndSum,
-  withTransparency,
 } from "@/utils/year-to-date";
 import { ChartWidgetType, CHART_LABELS } from "@/store/ChartsStore";
 import styles from "./Charts.module.scss";
@@ -95,7 +94,6 @@ const averageSums = (
 
 function AverageSpendingWidget() {
   const filteredExpenses = useFilteredExpenses();
-  const filteredSavings = useFilteredSavings();
   const [range] = useDebouncedBrushRange();
   const open = useChartOpen();
 
@@ -104,14 +102,14 @@ function AverageSpendingWidget() {
       parseStackedFormat(
         averageSums(
           addTopLevelGroup(
-            groupAndSumExpenses([...filteredExpenses, ...filteredSavings], keyFn),
+            groupAndSumExpenses(filteredExpenses, keyFn),
             "Range Average"
           ),
           range
         )
       );
     return { traces: build(byTag), groupTraces: build(byGroup) };
-  }, [filteredExpenses, filteredSavings, range]);
+  }, [filteredExpenses, range]);
 
   return (
     <AverageSpendingCard
@@ -368,31 +366,22 @@ function YearToDateWidget() {
         const thisYear = new Date(new Date().getFullYear() - year, 0, 1).getFullYear();
         const rank = newestFirst.indexOf(year);
 
+        const dashed = rank > 0;
+        const lastMonth = thisYear === currentYear ? new Date().getMonth() : 11;
+        const series = (name: string, color: string, data: { group: string; total: number }[]) => {
+          const chart = createChart(`${thisYear} ${name}`, color, data, finalGroups);
+          return { ...chart, dashed, y: chart.y.map((v, i) => (i <= lastMonth ? v : null)) };
+        };
         return [
-          createChart(
-            `${thisYear} Income`,
-            withTransparency(INCOME_CHART_COLOR, rank, newestFirst.length),
-            yearIncome,
-            finalGroups
-          ),
-          createChart(
-            `${thisYear} Expenses`,
-            withTransparency(EXPENSE_CHART_COLOR, rank, newestFirst.length),
-            yearExpenses,
-            finalGroups
-          ),
-          createChart(
-            `${thisYear} Savings`,
-            withTransparency(SAVINGS_CHART_COLOR, rank, newestFirst.length),
-            yearSavings,
-            finalGroups
-          ),
+          series("Income", INCOME_CHART_COLOR, yearIncome),
+          series("Expenses", EXPENSE_CHART_COLOR, yearExpenses),
+          series("Savings", SAVINGS_CHART_COLOR, yearSavings),
         ];
       })
       .flat();
 
     return { charts, groups: finalGroups };
-  }, [rawExpenses, rawIncome, rawSavings, currentSelection]);
+  }, [rawExpenses, rawIncome, rawSavings, currentSelection, currentYear]);
 
   return (
     <>
@@ -412,7 +401,7 @@ function YearToDateWidget() {
             </NativeSelect.Field>
             <NativeSelect.Indicator />
           </NativeSelect.Root>
-          <span className={styles.yearVs}>vs</span>
+          <span className={styles.yearLabel}>with</span>
           <NativeSelect.Root size="sm" width="6.5rem">
             <NativeSelect.Field
               value={pair[1]}

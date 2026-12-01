@@ -1,7 +1,13 @@
 .segment {
+  transition: opacity 0.15s ease;
+}
+
+.clickable {
   cursor: pointer;
 }
 
-.segment:hover {
-  opacity: 0.85;
+@media (prefers-reduced-motion: reduce) {
+  .segment {
+    transition: none;
+  }
 }
