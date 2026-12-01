@@ -1,7 +1,10 @@
 import { memo } from "react";
+import { FiChevronRight } from "react-icons/fi";
 import { Delta } from "./Delta";
 import { formatCurrency } from "@/utils/utils";
 import styles from "./Overview.module.scss";
+
+export type SummaryKey = "income" | "spent" | "net" | "savings";
 
 export const SummaryCards = memo(function SummaryCards({
   realIncome,
@@ -18,6 +21,7 @@ export const SummaryCards = memo(function SummaryCards({
   ytdSavings,
   showYtd,
   comparisonLabel,
+  onOpen,
 }: {
   realIncome: number;
   totalSpent: number;
@@ -33,11 +37,13 @@ export const SummaryCards = memo(function SummaryCards({
   ytdSavings: number;
   showYtd: boolean;
   comparisonLabel: string | null;
+  onOpen?: (key: SummaryKey) => void;
 }) {
   const savingsRate = realIncome > 0 ? (savings / realIncome) * 100 : 0;
 
   const cards = [
     {
+      key: "income" as SummaryKey,
       label: "Income",
       value: realIncome,
       caption: "paychecks, refunds",
@@ -47,6 +53,7 @@ export const SummaryCards = memo(function SummaryCards({
       ytd: ytdIncome,
     },
     {
+      key: "spent" as SummaryKey,
       label: "Spent",
       value: totalSpent,
       caption: "excludes transfers",
@@ -56,6 +63,7 @@ export const SummaryCards = memo(function SummaryCards({
       ytd: ytdSpent,
     },
     {
+      key: "net" as SummaryKey,
       label: "Net",
       value: net,
       caption: "income – spend",
@@ -65,6 +73,7 @@ export const SummaryCards = memo(function SummaryCards({
       ytd: ytdNet,
     },
     {
+      key: "savings" as SummaryKey,
       label: "Savings",
       value: savings,
       caption: "transfers to savings",
@@ -78,23 +87,38 @@ export const SummaryCards = memo(function SummaryCards({
 
   return (
     <div className={styles.summaryRow}>
-      {cards.map((c) => (
-        <div key={c.label} className={styles.summaryCard}>
-          <span className={styles.cardLabel}>{c.label}</span>
-          <span className={`${styles.cardValue} ${c.valueClass}`}>
-            {formatCurrency(c.value)}
-          </span>
-          {comparisonLabel && (
-            <span className={styles.cardComparison}>
-              <Delta current={c.value} previous={c.prev} goodUp={c.goodUp} />
-              <span className={styles.cardComparisonLabel}>{comparisonLabel}</span>
-            </span>
-          )}
-          {c.rate && <span className={styles.cardRate}>{c.rate} savings rate</span>}
-          {showYtd && <span className={styles.cardYtd}>{formatCurrency(c.ytd)} this year</span>}
-          <span className={styles.cardCaption}>{c.caption}</span>
-        </div>
-      ))}
+      {cards.map((c) => {
+        const body = (
+          <>
+            <span className={styles.cardLabel}>{c.label}</span>
+            <span className={`${styles.cardValue} ${c.valueClass}`}>{formatCurrency(c.value)}</span>
+            {comparisonLabel && (
+              <span className={styles.cardComparison}>
+                <Delta current={c.value} previous={c.prev} goodUp={c.goodUp} />
+                <span className={styles.cardComparisonLabel}>{comparisonLabel}</span>
+              </span>
+            )}
+            {c.rate && <span className={styles.cardRate}>{c.rate} savings rate</span>}
+            {showYtd && <span className={styles.cardYtd}>{formatCurrency(c.ytd)} this year</span>}
+            <span className={styles.cardCaption}>{c.caption}</span>
+          </>
+        );
+        return onOpen ? (
+          <button
+            key={c.label}
+            className={`${styles.summaryCard} ${styles.summaryCardButton}`}
+            onClick={() => onOpen(c.key)}
+            aria-label={`${c.label}: ${formatCurrency(c.value)}. Show the transactions`}
+          >
+            {body}
+            <FiChevronRight className={styles.summaryChevron} aria-hidden />
+          </button>
+        ) : (
+          <div key={c.label} className={styles.summaryCard}>
+            {body}
+          </div>
+        );
+      })}
     </div>
   );
 });

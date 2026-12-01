@@ -37,7 +37,7 @@ export function Sparkline({
   selectedDotRadius = 5,
   selectedIndex,
   showLabels = "none",
-  labelFontSize = 8,
+  labelFontSize = 11,
   labelColor = "var(--fg-subtle)",
   yMin,
   yMax,
@@ -184,7 +184,7 @@ export function Sparkline({
             y={height / 2}
             textAnchor="middle"
             fill={labelColor}
-            fontSize={labelFontSize}
+            style={{ fontSize: labelFontSize }}
           >
             {emptyText}
           </text>
@@ -203,7 +203,7 @@ export function Sparkline({
         aria-hidden
       >
         {data.map((d, i) => (
-          <text key={i} fontSize={labelFontSize}>
+          <text key={i} style={{ fontSize: labelFontSize }}>
             {d.label}
           </text>
         ))}
@@ -295,7 +295,7 @@ export function Sparkline({
               y={height - 4}
               textAnchor="middle"
               fill={labelColor}
-              fontSize={labelFontSize}
+              style={{ fontSize: labelFontSize }}
             >
               {d.label}
             </text>

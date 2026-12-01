@@ -1,14 +1,17 @@
 import { useExpensesStore, useRsuSettlements, useBalanceSnapshots, useStocks, useGrants } from "@/store/store";
 import { computeRsuPortfolioValue } from "@/utils/rsu-forecast";
 import { useCallback, useEffect, useMemo, useState, useDeferredValue, memo } from "react";
+import { useIsMobile } from "@/hooks/useIsMobile";
 import { SegmentGroup } from "@chakra-ui/react";
-import { SummaryCards } from "./SummaryCards";
+import { SummaryCards, type SummaryKey } from "./SummaryCards";
+import { HeadsUp } from "./HeadsUp";
+import { Sparkline } from "@/components/Sparkline/Sparkline";
 import { NetSparkline } from "./NetSparkline";
 import { DonutChart } from "./DonutChart";
-import { getLast12Months, getLastNYears, computeMonthData, computeYearData, computeAllData, getMonthExpenses, getYearExpenses, computeYtdFromExpenses, EMPTY_DATA } from "./utils";
+import { getLast12Months, getLastNYears, computeMonthData, computeYearData, computeAllData, getMonthExpenses, getYearExpenses, computeYtdFromExpenses, buildComparison, EMPTY_DATA } from "./utils";
 import { useSettingsStore } from "@/store/SettingsStore";
 import { formatCurrency, formatDate, parseLocalDate } from "@/utils/utils";
-import { byGroup, getExpenseKind, tagLabel } from "@/utils/expense-utils";
+import { byGroup, getExpenseKind, tagLabel, INCOME_GROUP, SAVINGS_GROUP } from "@/utils/expense-utils";
 import { BreakdownToggle, Breakdown } from "@/components/charts/BreakdownToggle";
 import { Expense } from "@/types/types";
 import { FilterRule } from "@/utils/custom-filter";
@@ -19,7 +22,7 @@ import { useNavigate } from "react-router-dom";
 import { GenericPage } from "@/components/GenericPage/GenericPage";
 import { RecordList, RecordRow, RecordSection } from "@/components/RecordList/RecordList";
 import { FiChevronLeft, FiChevronRight } from "react-icons/fi";
-import { format } from "date-fns";
+import { format, subMonths } from "date-fns";
 import { setSelection } from "@/store/SelectionStore";
 import { enableOverlay, Overlay } from "@/store/OverlayStore";
 
@@ -31,37 +34,84 @@ function endOfMonth(target: Date): Date {
   return new Date(target.getFullYear(), target.getMonth() + 1, 0, 23, 59, 59);
 }
 
-const NetWorthCard = memo(function NetWorthCard({ cutoffDate, asOf }: { cutoffDate: Date; asOf: string }) {
+type NetWorthSummary = {
+  rsu: number;
+  accounts: { name: string; balance: number; isDebt: boolean }[];
+  assets: number;
+  debts: number;
+  net: number;
+  hasData: boolean;
+};
+
+const NetWorthCard = memo(function NetWorthCard({
+  mode,
+  cutoffDate,
+  asOf,
+}: {
+  mode: OverviewMode;
+  cutoffDate: Date;
+  asOf: string;
+}) {
   const navigate = useNavigate();
   const { settlements } = useRsuSettlements();
   const { snapshots } = useBalanceSnapshots();
   const { stocks } = useStocks();
   const { grants } = useGrants();
 
-  const summary = useMemo(() => {
-    const stockMap = new Map(stocks.map((s) => [s.id, s]));
-    const grantMap = new Map(grants.map((g) => [g.id, g]));
-    const rsu = computeRsuPortfolioValue(
-      settlements.filter((s) => parseLocalDate(s.date) <= cutoffDate),
-      grantMap,
-      stockMap,
-    );
-    const latest = new Map<string, (typeof snapshots)[number]>();
-    for (const s of snapshots) {
-      if (parseLocalDate(s.date) > cutoffDate) continue;
-      const existing = latest.get(s.accountName);
-      if (!existing || parseLocalDate(s.date) > parseLocalDate(existing.date)) latest.set(s.accountName, s);
-    }
-    const accounts = [...latest.values()]
-      .filter((s) => s.balance !== 0)
-      .map((s) => ({ name: s.accountName, balance: Math.abs(s.balance), isDebt: s.type === "debt" }))
-      .sort((a, b) => b.balance - a.balance);
-    const assets = rsu + accounts.filter((a) => !a.isDebt).reduce((sum, a) => sum + a.balance, 0);
-    const debts = accounts.filter((a) => a.isDebt).reduce((sum, a) => sum + a.balance, 0);
-    return { rsu, accounts, assets, debts, net: assets - debts };
-  }, [settlements, snapshots, stocks, grants, cutoffDate]);
+  const netAt = useCallback(
+    (cutoff: Date): NetWorthSummary => {
+      const stockMap = new Map(stocks.map((s) => [s.id, s]));
+      const grantMap = new Map(grants.map((g) => [g.id, g]));
+      const rsu = computeRsuPortfolioValue(
+        settlements.filter((s) => parseLocalDate(s.date) <= cutoff),
+        grantMap,
+        stockMap,
+      );
+      const latest = new Map<string, (typeof snapshots)[number]>();
+      for (const s of snapshots) {
+        if (parseLocalDate(s.date) > cutoff) continue;
+        const existing = latest.get(s.accountName);
+        if (!existing || parseLocalDate(s.date) > parseLocalDate(existing.date)) latest.set(s.accountName, s);
+      }
+      const accounts = [...latest.values()]
+        .filter((s) => s.balance !== 0)
+        .map((s) => ({ name: s.accountName, balance: Math.abs(s.balance), isDebt: s.type === "debt" }))
+        .sort((a, b) => b.balance - a.balance);
+      const assets = rsu + accounts.filter((a) => !a.isDebt).reduce((sum, a) => sum + a.balance, 0);
+      const debts = accounts.filter((a) => a.isDebt).reduce((sum, a) => sum + a.balance, 0);
+      return { rsu, accounts, assets, debts, net: assets - debts, hasData: accounts.length > 0 || rsu > 0 };
+    },
+    [settlements, snapshots, stocks, grants],
+  );
 
-  if (summary.accounts.length === 0 && summary.rsu === 0) return null;
+  const summary = useMemo(() => netAt(cutoffDate), [netAt, cutoffDate]);
+
+  const trend = useMemo(() => {
+    const steps = mode === "YEARLY" ? 5 : mode === "ALL" ? 12 : 6;
+    const points: { label: string; date: Date; value: number; hasData: boolean }[] = [];
+    for (let k = steps - 1; k >= 0; k--) {
+      let date: Date;
+      let label: string;
+      if (mode === "YEARLY") {
+        date = new Date(cutoffDate.getFullYear() - k, 11, 31, 23, 59, 59);
+        label = String(date.getFullYear());
+      } else {
+        const base = subMonths(new Date(cutoffDate.getFullYear(), cutoffDate.getMonth(), 1), k);
+        date = k === 0 ? cutoffDate : endOfMonth(base);
+        label = base.toLocaleString("default", { month: "short" });
+      }
+      const at = netAt(date);
+      points.push({ label, date, value: at.net, hasData: at.hasData });
+    }
+    const firstWithData = points.findIndex((p) => p.hasData);
+    const visible = firstWithData === -1 ? [] : points.slice(firstWithData);
+    const baselinePoint = mode === "ALL" ? visible[0] : visible[visible.length - 2];
+    const baselineLabel =
+      mode === "ALL" ? "over the last year" : mode === "YEARLY" ? `vs ${baselinePoint?.label}` : `vs ${baselinePoint ? format(baselinePoint.date, "MMM d") : ""}`;
+    return { visible, baseline: baselinePoint, baselineLabel };
+  }, [mode, cutoffDate, netAt]);
+
+  if (!summary.hasData) return null;
 
   const rows = [
     ...summary.accounts,
@@ -69,6 +119,15 @@ const NetWorthCard = memo(function NetWorthCard({ cutoffDate, asOf }: { cutoffDa
   ]
     .sort((a, b) => b.balance - a.balance)
     .slice(0, NET_WORTH_ROWS);
+
+  const trendValues = trend.visible.map((p) => p.value);
+  const trendLo = trendValues.length ? Math.min(...trendValues) : 0;
+  const trendHi = trendValues.length ? Math.max(...trendValues) : 0;
+  const trendPad = (trendHi - trendLo || Math.abs(trendHi) * 0.1 || 1) * 0.2;
+  const trendRange = { min: trendLo - trendPad, max: trendHi + trendPad };
+  const change = trend.baseline ? summary.net - trend.baseline.value : null;
+  const hasChange = change !== null && Math.abs(change) >= 1;
+  const trendColor = change !== null && change < 0 ? "var(--fg-error)" : "var(--fg-success)";
 
   return (
     <div className={`${styles.card} ${styles.netWorthCard}`}>
@@ -81,9 +140,32 @@ const NetWorthCard = memo(function NetWorthCard({ cutoffDate, asOf }: { cutoffDa
       <span className={`${styles.netWorthValue} ${summary.net < 0 ? styles.valueNeg : styles.valuePos}`}>
         {formatCurrency(summary.net)}
       </span>
+      {hasChange && change !== null && (
+        <span className={styles.netWorthChange}>
+          <span className={change > 0 ? styles.deltaUp : styles.deltaDown}>
+            <span className={styles.deltaArrow}>{change > 0 ? "↑" : "↓"}</span>
+            {formatCurrency(Math.abs(change))}
+          </span>
+          <span className={styles.cardComparisonLabel}>{trend.baselineLabel}</span>
+        </span>
+      )}
       <span className={styles.cardCaption}>
         {formatCurrency(summary.assets)} assets − {formatCurrency(summary.debts)} debts · as of {asOf}
       </span>
+      {trend.visible.length >= 3 && (
+        <div className={styles.netWorthTrend}>
+          <Sparkline
+            data={trend.visible.map((p) => ({ label: p.label, value: p.value }))}
+            color={trendColor}
+            height={72}
+            yMin={trendRange.min}
+            yMax={trendRange.max}
+            showLabels="auto"
+            showArea
+            formatValue={formatCurrency}
+          />
+        </div>
+      )}
       <div className={styles.accountList}>
         {rows.map((a) => (
           <div key={a.name} className={styles.accountRow}>
@@ -129,6 +211,7 @@ const computeCategories = (
 };
 
 function OverviewContent() {
+  const isMobile = useIsMobile();
   const [mode, setMode] = useState<OverviewMode>("MONTHLY");
   const [breakdown, setBreakdown] = useState<Breakdown>("GROUPS");
   const periods = useMemo(() => {
@@ -166,7 +249,11 @@ function OverviewContent() {
 
   const index = mode === "ALL" ? 0 : Math.min(selectedIndex, allPeriodsData.length - 1);
   const current = allPeriodsData[index];
-  const prev = mode === "ALL" ? EMPTY_DATA : (index > 0 ? allPeriodsData[index - 1] : EMPTY_DATA);
+  const comparison = useMemo(
+    () => buildComparison(deferredExpenses ?? [], mode, periods, index),
+    [deferredExpenses, mode, periods, index],
+  );
+  const prev = comparison.data;
   const ytd = useMemo(() => {
     if (!deferredExpenses) return { ytdIncome: 0, ytdSpent: 0, ytdNet: 0, ytdSavings: 0 };
     if (mode === "MONTHLY") return computeYtdFromExpenses(deferredExpenses, periods[index]);
@@ -192,6 +279,11 @@ function OverviewContent() {
   );
   const groupCategories = useMemo(() => computeCategories(currentExpenses, byGroup), [currentExpenses]);
   const categories = breakdown === "GROUPS" ? groupCategories : tagCategories;
+  const previousCategories = useMemo(() => {
+    if (comparison.label === null) return null;
+    const list = computeCategories(comparison.expenses, breakdown === "GROUPS" ? byGroup : tagLabel);
+    return new Map(list.map((c) => [c.name, c.amount]));
+  }, [comparison, breakdown]);
 
   const cutoffDate = useMemo(
     () =>
@@ -263,6 +355,21 @@ function OverviewContent() {
     navigate(Pages.TableView);
   };
 
+  const openSummary = (key: SummaryKey) => {
+    if (key === "net") return openPeriodInTransactions();
+    const rules: FilterRule[] = [];
+    if (mode !== "ALL" && periods[index]) {
+      const range = periodDateRange(mode, formatPeriodLabel(periods[index]));
+      if (range) rules.push(...dateRangeRules(range.start, range.end));
+    }
+    if (key === "income") rules.push(categoryRule("group", INCOME_GROUP));
+    if (key === "savings") rules.push(categoryRule("group", SAVINGS_GROUP));
+    if (key === "spent") rules.push(categoryRule("group", INCOME_GROUP, true), categoryRule("group", SAVINGS_GROUP, true));
+    const name = key === "income" ? "Income" : key === "savings" ? "Savings" : "Spending";
+    setNavFilter(rules, `Overview · ${name} · ${periodLabel}`);
+    navigate(Pages.TableView);
+  };
+
   const openExpense = (id: string) => {
     setSelection([id]);
     enableOverlay(Overlay.EditModal);
@@ -295,13 +402,13 @@ function OverviewContent() {
               </button>
             </div>
           )}
-          <SegmentGroup.Root value={mode} onValueChange={(e) => setMode(e.value as OverviewMode)}>
+          <SegmentGroup.Root size={isMobile ? "sm" : "md"} value={mode} onValueChange={(e) => setMode(e.value as OverviewMode)}>
             <SegmentGroup.Indicator />
             <SegmentGroup.Items
               items={[
                 { value: "MONTHLY", label: "Month" },
                 { value: "YEARLY", label: "Year" },
-                { value: "ALL", label: "All time" },
+                { value: "ALL", label: isMobile ? "All" : "All time" },
               ]}
             />
           </SegmentGroup.Root>
@@ -323,8 +430,11 @@ function OverviewContent() {
           ytdNet={ytd.ytdNet}
           ytdSavings={ytd.ytdSavings}
           showYtd={mode === "MONTHLY"}
-          comparisonLabel={mode !== "ALL" && index > 0 ? `vs ${formatSparkLabel(periods[index - 1])}` : null}
+          comparisonLabel={comparison.label}
+          onOpen={openSummary}
         />
+
+        <HeadsUp mode={mode} period={periods[index]} periodExpenses={currentExpenses} />
 
         {mode !== "ALL" && (
           <div className={`${styles.card} ${styles.trendCard}`}>
@@ -358,11 +468,12 @@ function OverviewContent() {
                 <DonutChart
                   categories={categories}
                   totalSpent={current.totalSpent}
+                  previous={previousCategories}
                   onOpen={(name) => handleOpenCategory(name, breakdown === "GROUPS" ? "group" : "tags")}
                 />
                 <span className={styles.hint}>Click a category to see its transactions</span>
               </div>
-              <NetWorthCard cutoffDate={cutoffDate} asOf={mode === "ALL" ? "today" : format(cutoffDate, "MMM d, yyyy")} />
+              <NetWorthCard mode={mode} cutoffDate={cutoffDate} asOf={mode === "ALL" ? "today" : format(cutoffDate, "MMM d, yyyy")} />
             </div>
 
             {largest.length > 0 && (
