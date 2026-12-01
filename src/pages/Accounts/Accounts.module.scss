@@ -15,47 +15,16 @@
   }
 }
 
-.summaryRow {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1rem;
-}
-
-.summaryCard {
-  flex: 1 1 220px;
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  padding: 1rem 1.25rem;
-  border-radius: 0.75rem;
-  background: var(--bg-panel);
-  border: 1px solid var(--border-color);
-}
-
-.summaryCardTitle {
-  font-size: 0.65rem;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--fg-muted);
-  font-weight: 500;
-}
-
 .netWorthValue,
-.summaryValue {
-  font-size: 1.6rem;
-  font-weight: 700;
-  line-height: 1.2;
-  color: var(--fg-default);
-  font-variant-numeric: tabular-nums;
-}
-
-.summaryCaption {
-  font-size: 0.78rem;
-  color: var(--fg-subtle);
-  font-variant-numeric: tabular-nums;
-}
-
 .debtColor {
+  color: var(--fg-error);
+}
+
+.deltaUp {
+  color: var(--fg-success);
+}
+
+.deltaDown {
   color: var(--fg-error);
 }
 

@@ -14,6 +14,7 @@ import {
 } from "@/components/RecordList/RecordList";
 import { formatCurrency } from "@/utils/utils";
 import { GenericPage } from "@/components/GenericPage/GenericPage";
+import { SummaryPanel, PanelNote } from "@/components/SummaryPanel/SummaryPanel";
 import { useSsdiPayPeriods, useSsdiConfig } from "@/store/store";
 import { useIncome, useGetExpenseById } from "@/hooks/expenses";
 import { ExportReportModal } from "./ExportReportModal";
@@ -242,42 +243,47 @@ export function SSDI() {
       }
     >
       <div className={styles.page}>
-        <div className={styles.tileRow}>
-          <div className={styles.tile}>
-            <span className={styles.tileLabel}>Status</span>
-            <span className={`${styles.tileValue} ${isCompliant ? styles.ok : styles.bad}`}>
-              {isCompliant ? "On track" : "Over the limit"}
-            </span>
-            <span className={styles.tileCaption}>
-              {isCompliant
+        <SummaryPanel
+          metrics={[
+            {
+              key: "status",
+              label: "Status",
+              value: isCompliant ? "On track" : "Over the limit",
+              tone: isCompliant ? "pos" : "neg",
+              sub: isCompliant
                 ? "No month this year went over the limit after your trial work months ran out."
-                : "Some months went over the limit after trial work and grace months were used up."}
-            </span>
-          </div>
-          <div className={styles.tile}>
-            <span className={styles.tileLabel}>Trial work months</span>
-            <span className={styles.tileValue}>
-              {twpCount} <span className={styles.tileOf}>of {TWP_LIMIT} used</span>
-            </span>
-            <span className={styles.twpBar} aria-hidden>
-              {Array.from({ length: TWP_LIMIT }, (_, i) => (
-                <span key={i} className={i < twpCount ? styles.twpUsed : styles.twpFree} />
-              ))}
-            </span>
-            <span className={styles.tileCaption}>
-              {twpLeft > 0 ? `${twpLeft} left` : "All used"} · counted over the last 5 years
-            </span>
-          </div>
-          <div className={styles.tile}>
-            <span className={styles.tileLabel}>Cessation</span>
-            <span className={styles.tileValue}>{cessationKey ? formatMonthKeyLabel(cessationKey) : "Not reached"}</span>
-            <span className={styles.tileCaption}>
-              {cessationKey && gracePeriodEnd
-                ? `Grace period runs through ${formatMonthKeyLabel(gracePeriodEnd)}`
-                : "Starts after all 9 trial work months are used"}
-            </span>
-          </div>
-        </div>
+                : "Some months went over the limit after trial work and grace months were used up.",
+            },
+            {
+              key: "twp",
+              label: "Trial work months",
+              value: (
+                <>
+                  {twpCount} <PanelNote>of {TWP_LIMIT} used</PanelNote>
+                </>
+              ),
+              sub: (
+                <>
+                  <span className={styles.twpBar} aria-hidden>
+                    {Array.from({ length: TWP_LIMIT }, (_, i) => (
+                      <span key={i} className={i < twpCount ? styles.twpUsed : styles.twpFree} />
+                    ))}
+                  </span>
+                  <span>{twpLeft > 0 ? `${twpLeft} left` : "All used"} · counted over the last 5 years</span>
+                </>
+              ),
+            },
+            {
+              key: "cessation",
+              label: "Cessation",
+              value: cessationKey ? formatMonthKeyLabel(cessationKey) : "Not reached",
+              sub:
+                cessationKey && gracePeriodEnd
+                  ? `Grace period runs through ${formatMonthKeyLabel(gracePeriodEnd)}`
+                  : "Starts after all 9 trial work months are used",
+            },
+          ]}
+        />
 
         <RecordSection
           title="Months"

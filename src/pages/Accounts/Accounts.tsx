@@ -8,6 +8,7 @@ import { formatCurrency, formatDate } from "@/utils/utils";
 import { computeRsuPortfolioValue } from "@/utils/rsu-forecast";
 import { Sparkline } from "@/components/Sparkline/Sparkline";
 import { GenericPage } from "@/components/GenericPage/GenericPage";
+import { SummaryPanel } from "@/components/SummaryPanel/SummaryPanel";
 import {
   NumberInput,
   RecordActions,
@@ -167,32 +168,31 @@ export function Accounts() {
     <GenericPage title="Accounts" hasRange={false} needsData={false}>
       <div className={styles.page}>
         {(accounts.length > 0 || rsuValue > 0) && (
-          <div className={styles.summaryRow}>
-            <div className={styles.summaryCard}>
-              <span className={styles.summaryCardTitle}>Net worth</span>
-              <span className={`${styles.netWorthValue} ${totals.net < 0 ? styles.debtColor : ""}`}>
-                {formatCurrency(totals.net)}
-              </span>
-              <span className={styles.summaryCaption}>
-                {formatCurrency(totals.assets)} assets − {formatCurrency(totals.debts)} debts
-              </span>
-            </div>
-            <div className={styles.summaryCard}>
-              <span className={styles.summaryCardTitle}>Assets</span>
-              <span className={styles.summaryValue}>{formatCurrency(totals.assets)}</span>
-              <span className={styles.summaryCaption}>
-                {plural(assetCount, "account", "accounts")}
-                {rsuValue > 0 ? ` · includes ${formatCurrency(rsuValue)} in RSUs` : ""}
-              </span>
-            </div>
-            <div className={styles.summaryCard}>
-              <span className={styles.summaryCardTitle}>Debts</span>
-              <span className={`${styles.summaryValue} ${totals.debts > 0 ? styles.debtColor : ""}`}>
-                {formatCurrency(totals.debts)}
-              </span>
-              <span className={styles.summaryCaption}>{plural(debtCount, "account", "accounts")}</span>
-            </div>
-          </div>
+          <SummaryPanel
+            metrics={[
+              {
+                key: "net",
+                label: "Net worth",
+                value: formatCurrency(totals.net),
+                tone: totals.net < 0 ? "neg" : "pos",
+                sub: `${formatCurrency(totals.assets)} assets − ${formatCurrency(totals.debts)} debts`,
+              },
+              {
+                key: "assets",
+                label: "Assets",
+                value: formatCurrency(totals.assets),
+                tone: totals.assets > 0 ? "pos" : undefined,
+                sub: `${plural(assetCount, "account", "accounts")}${rsuValue > 0 ? ` · includes ${formatCurrency(rsuValue)} in RSUs` : ""}`,
+              },
+              {
+                key: "debts",
+                label: "Debts",
+                value: formatCurrency(totals.debts),
+                tone: totals.debts > 0 ? "neg" : undefined,
+                sub: plural(debtCount, "account", "accounts"),
+              },
+            ]}
+          />
         )}
 
         <RecordSection
@@ -264,14 +264,27 @@ export function Accounts() {
               const isDebt = accountType(history) === "debt";
               const delta = computeAccountDelta(latest, history.snapshots[1]);
               const isOpen = expanded === history.name;
-              const deltaText = delta
-                ? `${delta.isUp ? "↑" : "↓"} ${Math.round(Math.abs(delta.pct))}% since previous`
-                : null;
+              const deltaPct = delta ? Math.round(Math.abs(delta.pct)) : 0;
+              const deltaIsGood = delta ? (isDebt ? !delta.isUp : delta.isUp) : false;
+              const deltaNode = delta ? (
+                deltaPct === 0 ? (
+                  <>0% since previous</>
+                ) : (
+                  <span className={deltaIsGood ? styles.deltaUp : styles.deltaDown}>
+                    {delta.isUp ? "↑" : "↓"} {deltaPct}% since previous
+                  </span>
+                )
+              ) : null;
               return (
                 <RecordRow
                   key={history.name}
                   title={history.name}
-                  summary={[isDebt ? "Debt" : "Asset", `updated ${formatDate(latest.date)}`, deltaText].filter(Boolean).join(" · ")}
+                  summary={
+                    <>
+                      {isDebt ? "Debt" : "Asset"} · updated {formatDate(latest.date)}
+                      {deltaNode && <> · {deltaNode}</>}
+                    </>
+                  }
                   trailing={
                     <span className={isDebt ? styles.debtColor : undefined}>{formatCurrency(Math.abs(latest.balance))}</span>
                   }

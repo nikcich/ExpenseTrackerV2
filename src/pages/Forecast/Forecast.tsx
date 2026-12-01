@@ -12,6 +12,7 @@ import { useAllGroups, useAllTags } from "@/utils/tags";
 import { formatCurrency } from "@/utils/utils";
 import { INCOME_GROUP, SAVINGS_GROUP } from "@/utils/expense-utils";
 import { GenericPage } from "@/components/GenericPage/GenericPage";
+import { SummaryPanel } from "@/components/SummaryPanel/SummaryPanel";
 import { LineChart } from "@/components/charts/LineChart";
 import { NumberInput, RecordList, RecordSection } from "@/components/RecordList/RecordList";
 import { ExpenseRuleRow, IncomeRuleRow } from "./ForecastRules";
@@ -186,34 +187,31 @@ export function Forecast() {
           </div>
         ) : (
           <>
-            <div className={styles.summaryRow}>
-              <div className={styles.summaryCard}>
-                <span className={styles.summaryCardLabel}>Ending balance</span>
-                <span className={styles.summaryCardValue}>{formatCurrency(endingTotal)}</span>
-                <span className={styles.summaryCaption}>
-                  {formatCurrency(result.summary.endingChecking)} checking · {formatCurrency(result.summary.endingSavings)} savings
-                </span>
-              </div>
-              <div className={styles.summaryCard}>
-                <span className={styles.summaryCardLabel}>Lowest checking</span>
-                <span className={`${styles.summaryCardValue} ${goesNegative ? styles.valueNeg : ""}`}>
-                  {formatCurrency(result.summary.lowestChecking)}
-                </span>
-                <span className={`${styles.summaryCaption} ${goesNegative ? styles.valueNeg : ""}`}>
-                  {lowestEvent ? `on ${formatLongDate(lowestEvent.date)}` : ""}
-                  {goesNegative ? " — checking would be overdrawn" : ""}
-                </span>
-              </div>
-              <div className={styles.summaryCard}>
-                <span className={styles.summaryCardLabel}>Average monthly surplus</span>
-                <span className={`${styles.summaryCardValue} ${monthlySurplus < 0 ? styles.valueNeg : styles.valuePos}`}>
-                  {formatCurrency(monthlySurplus)}
-                </span>
-                <span className={styles.summaryCaption}>
-                  {formatCurrency(result.summary.totalIncome / months)} in · {formatCurrency(result.summary.totalExpenses / months)} out
-                </span>
-              </div>
-            </div>
+            <SummaryPanel
+              metrics={[
+                {
+                  key: "ending",
+                  label: "Ending balance",
+                  value: formatCurrency(endingTotal),
+                  sub: `${formatCurrency(result.summary.endingChecking)} checking · ${formatCurrency(result.summary.endingSavings)} savings`,
+                },
+                {
+                  key: "lowest",
+                  label: "Lowest checking",
+                  value: formatCurrency(result.summary.lowestChecking),
+                  tone: goesNegative ? "neg" : undefined,
+                  sub: `${lowestEvent ? `on ${formatLongDate(lowestEvent.date)}` : ""}${goesNegative ? " — checking would be overdrawn" : ""}`,
+                  subTone: goesNegative ? "neg" : undefined,
+                },
+                {
+                  key: "surplus",
+                  label: "Average monthly surplus",
+                  value: formatCurrency(monthlySurplus),
+                  tone: monthlySurplus < 0 ? "neg" : "pos",
+                  sub: `${formatCurrency(result.summary.totalIncome / months)} in · ${formatCurrency(result.summary.totalExpenses / months)} out`,
+                },
+              ]}
+            />
 
             <section className={styles.section}>
               <div className={styles.sectionHeader}>

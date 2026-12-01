@@ -19,48 +19,6 @@
   padding: 3rem 0;
 }
 
-.summaryRow {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1rem;
-}
-
-.summaryCard {
-  flex: 1 1 220px;
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  padding: 1rem 1.25rem;
-  border-radius: 0.75rem;
-  background: var(--bg-panel);
-  border: 1px solid var(--border-color);
-  min-width: 0;
-}
-
-.summaryLabel {
-  font-size: 0.65rem;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--fg-muted);
-  font-weight: 500;
-}
-
-.summaryValue {
-  font-size: 1.6rem;
-  font-weight: 700;
-  line-height: 1.2;
-  color: var(--fg-default);
-  font-variant-numeric: tabular-nums;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.summaryCaption {
-  font-size: 0.78rem;
-  color: var(--fg-subtle);
-}
-
 .monthGroup {
   display: flex;
   flex-direction: column;

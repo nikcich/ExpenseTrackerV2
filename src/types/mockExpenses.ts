@@ -161,7 +161,7 @@ const generateRealisticExpenses = (from: Date, to: Date): StoreExpenseMap => {
     addExpense(
       map,
       new Date(year, month, 15),
-      2300,
+      -2300,
       ["Paycheck"],
       "Salary",
       INCOME_GROUP,
@@ -169,7 +169,7 @@ const generateRealisticExpenses = (from: Date, to: Date): StoreExpenseMap => {
     addExpense(
       map,
       new Date(year, month, daysInMonth),
-      2300,
+      -2300,
       ["Paycheck"],
       "Salary",
       INCOME_GROUP,

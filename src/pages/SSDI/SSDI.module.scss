@@ -379,51 +379,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.tileRow {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1rem;
-}
-
-.tile {
-  flex: 1 1 240px;
-  display: flex;
-  flex-direction: column;
-  gap: 0.3rem;
-  padding: 1rem 1.25rem;
-  border-radius: 0.75rem;
-  background: var(--bg-panel);
-  border: 1px solid var(--border-color);
-}
-
-.tileLabel {
-  font-size: 0.65rem;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--fg-muted);
-  font-weight: 500;
-}
-
-.tileValue {
-  font-size: 1.5rem;
-  font-weight: 700;
-  line-height: 1.2;
-  color: var(--fg-default);
-  font-variant-numeric: tabular-nums;
-}
-
-.tileOf {
-  font-size: 0.95rem;
-  font-weight: 500;
-  color: var(--fg-subtle);
-}
-
-.tileCaption {
-  font-size: 0.78rem;
-  color: var(--fg-subtle);
-  line-height: 1.4;
-}
-
 .ok {
   color: var(--fg-success);
 }
@@ -434,6 +389,8 @@
 
 .twpBar {
   display: grid;
+  flex: 1 0 100%;
+  width: 100%;
   grid-template-columns: repeat(9, 1fr);
   gap: 3px;
   margin: 0.15rem 0;

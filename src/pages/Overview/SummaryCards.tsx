@@ -1,7 +1,9 @@
 import { memo } from "react";
 import { Delta } from "./Delta";
+import { SummaryPanel, type PanelMetric } from "@/components/SummaryPanel/SummaryPanel";
 import { formatCurrency } from "@/utils/utils";
-import styles from "./Overview.module.scss";
+
+export type SummaryKey = "income" | "spent" | "net" | "savings";
 
 export const SummaryCards = memo(function SummaryCards({
   realIncome,
@@ -18,6 +20,7 @@ export const SummaryCards = memo(function SummaryCards({
   ytdSavings,
   showYtd,
   comparisonLabel,
+  onOpen,
 }: {
   realIncome: number;
   totalSpent: number;
@@ -33,68 +36,67 @@ export const SummaryCards = memo(function SummaryCards({
   ytdSavings: number;
   showYtd: boolean;
   comparisonLabel: string | null;
+  onOpen?: (key: SummaryKey) => void;
 }) {
-  const savingsRate = realIncome > 0 ? (savings / realIncome) * 100 : 0;
+  const savingsRate = realIncome > 0 ? Math.round((savings / realIncome) * 100) : null;
 
-  const cards = [
-    {
-      label: "Income",
-      value: realIncome,
-      caption: "paychecks, refunds",
-      prev: prevRealIncome,
-      valueClass: styles.valuePos,
-      goodUp: true,
-      ytd: ytdIncome,
-    },
-    {
-      label: "Spent",
-      value: totalSpent,
-      caption: "excludes transfers",
-      prev: prevTotalSpent,
-      valueClass: styles.valueNeg,
-      goodUp: false,
-      ytd: ytdSpent,
-    },
-    {
-      label: "Net",
-      value: net,
-      caption: "income – spend",
-      prev: prevNet,
-      valueClass: net >= 0 ? styles.valuePos : styles.valueNeg,
-      goodUp: true,
-      ytd: ytdNet,
-    },
-    {
-      label: "Savings",
-      value: savings,
-      caption: "transfers to savings",
-      prev: prevSavings,
-      valueClass: styles.valueNeutral,
-      goodUp: true,
-      ytd: ytdSavings,
-      rate: `${savingsRate.toFixed(1)}%`,
-    },
-  ];
+  const metric = (
+    key: SummaryKey,
+    label: string,
+    value: number,
+    prev: number,
+    goodUp: boolean,
+    hint: string,
+    tone: PanelMetric["tone"],
+    extra?: string,
+  ): PanelMetric => ({
+    key,
+    label,
+    value: formatCurrency(value),
+    tone,
+    hint,
+    sub: (
+      <>
+        {comparisonLabel && <Delta chip current={value} previous={prev} goodUp={goodUp} />}
+        {extra && <span>{extra}</span>}
+      </>
+    ),
+    ariaLabel: `${label}: ${formatCurrency(value)}. ${hint}. Show the transactions`,
+    onClick: onOpen ? () => onOpen(key) : undefined,
+  });
 
   return (
-    <div className={styles.summaryRow}>
-      {cards.map((c) => (
-        <div key={c.label} className={styles.summaryCard}>
-          <span className={styles.cardLabel}>{c.label}</span>
-          <span className={`${styles.cardValue} ${c.valueClass}`}>
-            {formatCurrency(c.value)}
-          </span>
-          {comparisonLabel && (
-            <span className={styles.cardComparison}>
-              <Delta current={c.value} previous={c.prev} goodUp={c.goodUp} />
-              <span className={styles.cardComparisonLabel}>{comparisonLabel}</span>
-            </span>
-          )}
-          {c.rate && <span className={styles.cardRate}>{c.rate} savings rate</span>}
-          {showYtd && <span className={styles.cardYtd}>{formatCurrency(c.ytd)} this year</span>}
-          <span className={styles.cardCaption}>{c.caption}</span>
-        </div>
-      ))}
-    </div>
+    <SummaryPanel
+      metrics={[
+        metric("net", "Net", net, prevNet, true, "Income minus spending", net >= 0 ? "pos" : "neg", "income minus spending"),
+        metric("income", "Income", realIncome, prevRealIncome, true, "Paychecks and refunds", "pos"),
+        metric("spent", "Spent", totalSpent, prevTotalSpent, false, "Spending, not counting transfers to savings", "neg"),
+        metric(
+          "savings",
+          "Saved",
+          savings,
+          prevSavings,
+          true,
+          "Transfers to savings",
+          "warn",
+          savingsRate !== null ? `${savingsRate}% of income` : undefined,
+        ),
+      ]}
+      footer={
+        showYtd || comparisonLabel ? (
+          <>
+            {showYtd ? (
+              <span>
+                Year to date · Income <strong>{formatCurrency(ytdIncome)}</strong> · Spent <strong>{formatCurrency(ytdSpent)}</strong> · Net{" "}
+                <strong>{formatCurrency(ytdNet)}</strong> · Saved <strong>{formatCurrency(ytdSavings)}</strong>
+              </span>
+            ) : (
+              <span />
+            )}
+            {comparisonLabel && <span>Changes are {comparisonLabel}</span>}
+          </>
+        ) : undefined
+      }
+    />
   );
 });

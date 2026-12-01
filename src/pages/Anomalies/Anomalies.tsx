@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { Button, SegmentGroup } from "@chakra-ui/react";
 import { FiCheckCircle, FiSliders } from "react-icons/fi";
 import { GenericPage } from "@/components/GenericPage/GenericPage";
+import { SummaryPanel } from "@/components/SummaryPanel/SummaryPanel";
 import { EmptyState } from "@/components/ui/empty-state";
 import { RecordList, RecordRow } from "@/components/RecordList/RecordList";
 import { useExpenses } from "@/hooks/expenses";
@@ -118,25 +119,33 @@ export function Anomalies() {
           </div>
         ) : (
           <>
-            <div className={styles.summaryRow}>
-              <div className={styles.summaryCard}>
-                <span className={styles.summaryLabel}>Spikes found</span>
-                <span className={styles.summaryValue}>{anomalies.length}</span>
-                <span className={styles.summaryCaption}>across {plural(byMonth.length, "month", "months")}</span>
-              </div>
-              <div className={styles.summaryCard}>
-                <span className={styles.summaryLabel}>Extra spending</span>
-                <span className={styles.summaryValue}>{formatCurrency(stats.extra)}</span>
-                <span className={styles.summaryCaption}>above what's usual for those categories</span>
-              </div>
-              {stats.top && (
-                <div className={styles.summaryCard}>
-                  <span className={styles.summaryLabel}>Spikes most often</span>
-                  <span className={styles.summaryValue}>{stats.top[0]}</span>
-                  <span className={styles.summaryCaption}>{plural(stats.top[1], "time", "times")}</span>
-                </div>
-              )}
-            </div>
+            <SummaryPanel
+              metrics={[
+                {
+                  key: "extra",
+                  label: "Extra spending",
+                  value: formatCurrency(stats.extra),
+                  tone: "warn",
+                  sub: "above what's usual for those categories",
+                },
+                {
+                  key: "found",
+                  label: "Spikes found",
+                  value: anomalies.length,
+                  sub: `across ${plural(byMonth.length, "month", "months")}`,
+                },
+                ...(stats.top
+                  ? [
+                      {
+                        key: "often",
+                        label: "Spikes most often",
+                        value: stats.top[0],
+                        sub: plural(stats.top[1], "time", "times"),
+                      },
+                    ]
+                  : []),
+              ]}
+            />
 
             {order === "NEWEST" ? (
               byMonth.map(({ month, items }) => (

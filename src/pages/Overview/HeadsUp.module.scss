@@ -1,0 +1,122 @@
+@use "breakpoints" as *;
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  text-align: left;
+
+  @include mobile {
+    flex-direction: column;
+    gap: 0.4rem;
+  }
+}
+
+.item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0.4rem 0.7rem 0.4rem 0.45rem;
+  font: inherit;
+  text-align: left;
+  color: var(--fg-default);
+  background: transparent;
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+
+  &:hover {
+    background: var(--bg-panel);
+    border-color: var(--border-strong);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--accent-primary);
+    outline-offset: 2px;
+  }
+
+  @include mobile {
+    width: 100%;
+    min-height: 2.5rem;
+    border-radius: 0.75rem;
+  }
+}
+
+.icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 1.5rem;
+  height: 1.5rem;
+  font-size: 0.8rem;
+  border-radius: 50%;
+}
+
+.text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.4rem;
+  min-width: 0;
+  font-size: 0.82rem;
+  line-height: 1.35;
+}
+
+.title {
+  font-weight: 600;
+}
+
+.detail {
+  color: var(--text-secondary);
+
+  &::before {
+    content: "·";
+    margin-right: 0.4rem;
+    color: var(--text-tertiary);
+  }
+}
+
+@include mobile {
+  .text {
+    flex: 1;
+  }
+
+  .detail {
+    flex-basis: 100%;
+
+    &::before {
+      content: none;
+    }
+  }
+}
+
+.chevron {
+  flex-shrink: 0;
+  font-size: 0.85rem;
+  color: var(--text-tertiary);
+}
+
+.bad .icon {
+  color: var(--error);
+  background: var(--error-muted);
+}
+
+.warn .icon {
+  color: var(--warning);
+  background: var(--warning-muted);
+}
+
+.good .icon {
+  color: var(--success);
+  background: var(--success-muted);
+}
+
+.info .icon {
+  color: var(--info);
+  background: var(--info-muted);
+}
