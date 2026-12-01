@@ -4,7 +4,7 @@
 
 Expense Tracker V2 is a desktop application for personal finance management, built with a Rust backend using Tauri and a React frontend. It provides tools for importing, visualizing, analyzing, and managing your financial data locally and securely.
 
-![alt text](./src/assets/Overview.png)
+https://github.com/user-attachments/assets/a16ac449-2ff9-4ea4-a426-38aeb624f0c4
 
 ## Profiles
 
