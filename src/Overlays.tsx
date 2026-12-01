@@ -8,8 +8,9 @@ import { TagModal } from "./components/TagModal/TagModal";
 import { AutoCategorizeModal } from "./components/AutoCategorizeModal/AutoCategorizeModal";
 import { SettingsModal } from "./pages/Settings/SettingsModal";
 import { NearbyShareModal } from "@/components/LocalShare/NearbyShareModal";
+import { MigrateDataModal } from "@/components/MigrateDataModal/MigrateDataModal";
 
-const Modals = [DateRangeModal, EditModal, CreateExpenseModal, TagModal, GroupModal, SettingsModal, HelpModal, FilterModal, AutoCategorizeModal, NearbyShareModal];
+const Modals = [DateRangeModal, EditModal, CreateExpenseModal, TagModal, GroupModal, SettingsModal, HelpModal, FilterModal, AutoCategorizeModal, NearbyShareModal, MigrateDataModal];
 
 export const Overlays = () => {
   return (

@@ -1,0 +1,60 @@
+@use "breakpoints" as *;
+
+.banner {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-shrink: 0;
+  padding: 0.55rem var(--page-pad-x);
+  font-size: 0.85rem;
+  color: var(--fg-default);
+  text-align: left;
+  background: var(--info-muted);
+  border-bottom: 1px solid var(--border-subtle);
+
+  @include mobile {
+    flex-wrap: wrap;
+    gap: 0.4rem 0.75rem;
+  }
+}
+
+.text {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
+.action {
+  flex-shrink: 0;
+  font-weight: 600;
+  color: var(--accent-primary);
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0.25rem 0;
+
+  @include mobile {
+    min-height: 2.25rem;
+  }
+}
+
+.dismiss {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  color: var(--text-secondary);
+  background: none;
+  border: none;
+  border-radius: 0.4rem;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--fg-default);
+  }
+
+  @include mobile {
+    width: 2.25rem;
+    height: 2.25rem;
+  }
+}

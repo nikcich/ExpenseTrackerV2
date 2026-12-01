@@ -139,7 +139,11 @@ pub fn merge(current: &Value, incoming: &Value) -> (Value, MergeSummary) {
         let mine = next.remove(&key);
         let merged = match mine {
             None => {
-                summary.other_added += count_records(&key, &theirs);
+                if key == EXPENSES_KEY {
+                    summary.added += theirs.as_object().map_or(0, Map::len);
+                } else {
+                    summary.other_added += count_records(&key, &theirs);
+                }
                 theirs
             }
             Some(mine) if key == EXPENSES_KEY => merge_expenses(mine, &theirs, &mut summary),
@@ -287,6 +291,16 @@ mod tests {
             e["group"] = json!(g);
         }
         e
+    }
+
+    #[test]
+    fn merging_into_an_empty_profile_counts_every_expense_as_added() {
+        let incoming = json!({ "expenses": { "a": expense("a", &[], None), "b": expense("b", &[], None) } });
+        let (merged, summary) = merge(&Value::Null, &incoming);
+        assert_eq!(summary.added, 2);
+        assert_eq!(summary.skipped, 0);
+        assert_eq!(merged["expenses"].as_object().unwrap().len(), 2);
+        assert!(summary.describe().starts_with("Added 2 expenses"));
     }
 
     #[test]

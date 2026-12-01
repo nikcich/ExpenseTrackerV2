@@ -9,6 +9,7 @@ import { enableOverlay, Overlay } from "@/store/OverlayStore";
 import { useSettingsStore, setSettingsStore } from "@/store/SettingsStore";
 import { NAV_FOOTER_ITEMS, isActivePage } from "@/types/nav";
 import { useVisibleNavSections } from "@/hooks/useVisibleNav";
+import { ProfileSwitcher } from "@/components/ProfileSwitcher/ProfileSwitcher";
 
 const SCROLL_STEP_FACTOR = 0.85;
 
@@ -130,6 +131,7 @@ export function SideNav() {
         </button>
       )}
       <div className={styles.footer}>
+        <ProfileSwitcher expanded={expanded} />
         {NAV_FOOTER_ITEMS.map((item) => (
           <SideNavButton
             key={item.page}

@@ -12,13 +12,14 @@ export enum Overlay {
   FilterModal = "FilterModal",
   AutoCategorizeModal = "AutoCategorizeModal",
   NearbyShareModal = "NearbyShareModal",
+  MigrateDataModal = "MigrateDataModal",
 }
 
 type OverlayStore = {
   visibleOverlay: Overlay | undefined;
 };
 
-export const { useStore: useOverlayStore, setState: setOverlayStore } =
+export const { useStore: useOverlayStore, setState: setOverlayStore, getState: getOverlayStore } =
   createStore<OverlayStore>({
     visibleOverlay: undefined,
   });
@@ -36,4 +37,6 @@ export const useActiveOverlay = () => {
   return visibleOverlay;
 };
 
-registerProfileReset(() => closeAllOverlays());
+registerProfileReset(() => {
+  if (getOverlayStore().visibleOverlay !== Overlay.SettingsModal) closeAllOverlays();
+});

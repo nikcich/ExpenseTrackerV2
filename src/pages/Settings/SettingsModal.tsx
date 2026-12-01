@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Button, Switch } from "@chakra-ui/react";
-import { FiAlertTriangle, FiChevronRight, FiDatabase, FiSettings, FiTag, FiX } from "react-icons/fi";
+import { Button } from "@chakra-ui/react";
+import { FiAlertTriangle, FiChevronRight, FiDatabase, FiSettings, FiTag, FiUsers, FiX } from "react-icons/fi";
 import type { IconType } from "react-icons";
 import { GenericModal } from "@/components/GenericModal/GenericModal";
 import { NumberInput } from "@/components/RecordList/RecordList";
@@ -18,52 +18,22 @@ import { importBackupWithUndo } from "@/utils/backup-import";
 import { toaster } from "@/components/ui/toaster";
 import { Pages } from "@/types/routes";
 import styles from "./Settings.module.scss";
+import { Group, Row, Toggle } from "./SettingsParts";
+import { ProfilesSettings } from "./ProfilesSettings";
+import { LegacyMigrationRow } from "./LegacyMigrationRow";
+import { useSettingsNavStore, clearRequestedSettingsSection } from "@/store/SettingsNavStore";
 
-type SectionId = "general" | "categories" | "anomalies" | "data";
+type SectionId = "general" | "profiles" | "categories" | "anomalies" | "data";
 
 const SECTIONS: { id: SectionId; label: string; icon: IconType }[] = [
   { id: "general", label: "General", icon: FiSettings },
+  { id: "profiles", label: "Profiles", icon: FiUsers },
   { id: "categories", label: "Categories", icon: FiTag },
   { id: "anomalies", label: "Anomalies", icon: FiAlertTriangle },
   { id: "data", label: "Data", icon: FiDatabase },
 ];
 
 const DEFAULT_SGA = 1620;
-
-const Group = ({ title, footer, children }: { title?: string; footer?: ReactNode; children: ReactNode }) => (
-  <section className={styles.group}>
-    {title && <span className={styles.groupTitle}>{title}</span>}
-    <div className={styles.groupBody}>{children}</div>
-    {footer && <span className={styles.groupFooter}>{footer}</span>}
-  </section>
-);
-
-const Row = ({ label, description, children }: { label: ReactNode; description?: ReactNode; children?: ReactNode }) => (
-  <div className={styles.row}>
-    <div className={styles.rowText}>
-      <span className={styles.rowLabel}>{label}</span>
-      {description && <span className={styles.rowDescription}>{description}</span>}
-    </div>
-    {children && <div className={styles.rowControl}>{children}</div>}
-  </div>
-);
-
-const Toggle = ({
-  checked,
-  disabled,
-  onChange,
-  label,
-}: {
-  checked: boolean;
-  disabled?: boolean;
-  onChange: (checked: boolean) => void;
-  label: string;
-}) => (
-  <Switch.Root colorPalette="blue" checked={checked} disabled={disabled} onCheckedChange={(e) => onChange(e.checked)}>
-    <Switch.HiddenInput aria-label={label} />
-    <Switch.Control />
-  </Switch.Root>
-);
 
 const VisibilityList = ({
   items,
@@ -123,6 +93,12 @@ const VisibilityList = ({
 export function SettingsModal() {
   const navigate = useNavigate();
   const [activeSection, setActiveSection] = useState<SectionId>("general");
+  const requestedSection = useSettingsNavStore("section");
+  useEffect(() => {
+    if (!requestedSection) return;
+    if (SECTIONS.some((s) => s.id === requestedSection)) setActiveSection(requestedSection as SectionId);
+    clearRequestedSettingsSection();
+  }, [requestedSection]);
   const service = useExpenseTrackerService();
   const [appVersion, setAppVersion] = useState<string | null>(null);
   const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(null);
@@ -338,6 +314,8 @@ export function SettingsModal() {
               </>
             )}
 
+            {activeSection === "profiles" && <ProfilesSettings />}
+
             {activeSection === "categories" && (
               <>
                 <Group
@@ -419,6 +397,7 @@ export function SettingsModal() {
                     </Button>
                   </Row>
                 </Group>
+                <LegacyMigrationRow />
                 <Group>
                   <Row label="Data page" description="Import bank CSVs, design CSV formats, share with another device and restore automatic backups.">
                     <button className={styles.linkBtn} onClick={() => goTo(Pages.Data)}>
