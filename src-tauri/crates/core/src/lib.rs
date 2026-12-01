@@ -2,6 +2,7 @@ pub mod api;
 pub mod config;
 pub mod definition;
 pub mod host;
+pub mod migration;
 pub mod model;
 pub mod service;
 pub mod share;

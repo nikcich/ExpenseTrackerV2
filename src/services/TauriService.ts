@@ -10,6 +10,11 @@ import type {
   ExpenseTrackerService,
   ExportAllDataResponse,
   ImportAllDataResponse,
+  LegacyDataState,
+  MigrationResult,
+  MigrationTarget,
+  Profile,
+  ProfilesResponse,
   OpenFileDialogOptions,
   SaveFileDialogOptions,
   ShareBackup,
@@ -22,21 +27,36 @@ import type {
   UpdateCheckResult,
 } from "./ExpenseTrackerService";
 
+type SharedState = { pendingUpdate: Update | null };
+
 export class TauriService implements ExpenseTrackerService {
-  private pendingUpdate: Update | null = null;
+  constructor(
+    private profile: string | null = null,
+    private shared: SharedState = { pendingUpdate: null },
+  ) {}
+
+  withProfile(profileId: string | null): ExpenseTrackerService {
+    return new TauriService(profileId, this.shared);
+  }
+
+  private call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+    return invoke<T>("core_invoke", { command, args: args ?? {}, profile: this.profile });
+  }
 
   async getStoreValue<T>(key: string): Promise<Response<T>> {
-    return await invoke<Response<T>>(API.GetJsonValue, { key });
+    return await this.call<Response<T>>(API.GetJsonValue, { key });
   }
 
   async setStoreValue<T>(key: string, value: T): Promise<Response<null>> {
-    return await invoke<Response<null>>(API.SetJsonValue, { key, value });
+    return await this.call<Response<null>>(API.SetJsonValue, { key, value });
   }
 
-  onStoreChanged(callback: (key: string) => void): Unsubscribe {
+  onStoreChanged(callback: (key: string, profile?: string) => void): Unsubscribe {
     let unlisten: (() => void) | undefined;
-    listen<{ key: string }>("store-changed", (event) => {
-      callback(event.payload.key);
+    listen<{ key: string; profile?: string }>("store-changed", (event) => {
+      const { key, profile } = event.payload;
+      if (this.profile && profile && profile !== "*" && profile !== this.profile) return;
+      callback(key, profile);
     }).then((fn) => {
       unlisten = fn;
     });
@@ -44,40 +64,40 @@ export class TauriService implements ExpenseTrackerService {
   }
 
   async addExpenseManual(expense: Expense): Promise<Response<null>> {
-    return await invoke<Response<null>>(API.AddManualExpense, { expense });
+    return await this.call<Response<null>>(API.AddManualExpense, { expense });
   }
 
   async updateExpense(hash: string, expense: Expense): Promise<Response<null>> {
-    return await invoke<Response<null>>(API.UpdateExpense, { hash, expense });
+    return await this.call<Response<null>>(API.UpdateExpense, { hash, expense });
   }
 
   async updateBulkExpenses(
     hashes: string[],
     expenses: Expense[],
   ): Promise<Response<null>> {
-    return await invoke<Response<null>>(API.UpdateBulkExpenses, {
+    return await this.call<Response<null>>(API.UpdateBulkExpenses, {
       hashes,
       expenses,
     });
   }
 
   async removeExpense(hash: string): Promise<Response<null>> {
-    return await invoke<Response<null>>(API.RemoveExpense, { hash });
+    return await this.call<Response<null>>(API.RemoveExpense, { hash });
   }
 
   async removeBulkExpenses(hashes: string[]): Promise<Response<null>> {
-    return await invoke<Response<null>>(API.RemoveBulkExpenses, { hashes });
+    return await this.call<Response<null>>(API.RemoveBulkExpenses, { hashes });
   }
 
   async restoreExpenses(expenses: Expense[]): Promise<Response<number>> {
-    return await invoke<Response<number>>(API.RestoreExpenses, { expenses });
+    return await this.call<Response<number>>(API.RestoreExpenses, { expenses });
   }
 
   async openCsvFromPath(
     file: string,
     customDefinitionsJson?: string | null,
   ): Promise<Response<string[]>> {
-    return await invoke<Response<string[]>>(API.OpenCSV, {
+    return await this.call<Response<string[]>>(API.OpenCSV, {
       file,
       customDefinitionsJson: customDefinitionsJson ?? undefined,
     });
@@ -88,7 +108,7 @@ export class TauriService implements ExpenseTrackerService {
     csvDefinitionKey: string,
     customDefinitionsJson?: string | null,
   ): Promise<Response<CsvParseResponse>> {
-    return await invoke<Response<CsvParseResponse>>(API.ParseCSV, {
+    return await this.call<Response<CsvParseResponse>>(API.ParseCSV, {
       path,
       csvDefinitionKey,
       customDefinitionsJson: customDefinitionsJson ?? undefined,
@@ -96,39 +116,39 @@ export class TauriService implements ExpenseTrackerService {
   }
 
   async saveCsvToPath(path: string, content: string): Promise<Response<string>> {
-    return await invoke<Response<string>>(API.SaveCSV, { path, content });
+    return await this.call<Response<string>>(API.SaveCSV, { path, content });
   }
 
   async saveBinaryToPath(path: string, bytes: number[]): Promise<Response<string>> {
-    return await invoke<Response<string>>(API.SaveBinary, { path, bytes });
+    return await this.call<Response<string>>(API.SaveBinary, { path, bytes });
   }
 
   async readTextFile(path: string): Promise<Response<string>> {
-    return await invoke<Response<string>>(API.ReadTextFile, { path });
+    return await this.call<Response<string>>(API.ReadTextFile, { path });
   }
 
   async readCsvPreview(path: string, rows: number): Promise<Response<string[][]>> {
-    return await invoke<Response<string[][]>>(API.ReadCSVPreview, { path, rows });
+    return await this.call<Response<string[][]>>(API.ReadCSVPreview, { path, rows });
   }
 
   async previewCsvParse(
     path: string,
     definitionJson: string,
   ): Promise<Response<PreviewResult[]>> {
-    return await invoke<Response<PreviewResult[]>>(API.PreviewParseCSV, {
+    return await this.call<Response<PreviewResult[]>>(API.PreviewParseCSV, {
       path,
       definitionJson,
     });
   }
 
   async exportAllData(): Promise<Response<ExportAllDataResponse>> {
-    return await invoke<Response<ExportAllDataResponse>>(API.ExportAllData);
+    return await this.call<Response<ExportAllDataResponse>>(API.ExportAllData);
   }
 
   async importAllData(
     data: Record<string, unknown>,
   ): Promise<Response<ImportAllDataResponse>> {
-    return await invoke<Response<ImportAllDataResponse>>(API.ImportAllData, {
+    return await this.call<Response<ImportAllDataResponse>>(API.ImportAllData, {
       data,
     });
   }
@@ -156,10 +176,10 @@ export class TauriService implements ExpenseTrackerService {
     try {
       const update = await check();
       if (!update) {
-        this.pendingUpdate = null;
+        this.shared.pendingUpdate = null;
         return { updateAvailable: false, currentVersion };
       }
-      this.pendingUpdate = update;
+      this.shared.pendingUpdate = update;
       return {
         updateAvailable: true,
         currentVersion,
@@ -167,13 +187,13 @@ export class TauriService implements ExpenseTrackerService {
         body: update.body,
       };
     } catch {
-      this.pendingUpdate = null;
+      this.shared.pendingUpdate = null;
       return { updateAvailable: false, currentVersion };
     }
   }
 
   async installUpdate(): Promise<void> {
-    const update = this.pendingUpdate;
+    const update = this.shared.pendingUpdate;
     if (!update) throw new Error("No update available");
     await update.downloadAndInstall();
     try {
@@ -183,40 +203,71 @@ export class TauriService implements ExpenseTrackerService {
     }
   }
 
+  async listProfiles(): Promise<Response<ProfilesResponse>> {
+    return await this.call<Response<ProfilesResponse>>(API.ProfilesList);
+  }
+
+  async createProfile(name: string): Promise<Response<Profile>> {
+    return await this.call<Response<Profile>>(API.ProfileCreate, { name });
+  }
+
+  async renameProfile(id: string, name: string): Promise<Response<Profile>> {
+    return await this.call<Response<Profile>>(API.ProfileRename, { id, name });
+  }
+
+  async deleteProfile(id: string): Promise<Response<{ backupPath?: string | null }>> {
+    return await this.call<Response<{ backupPath?: string | null }>>(API.ProfileDelete, { id });
+  }
+
+  async getLegacyDataState(): Promise<Response<LegacyDataState>> {
+    return await this.call<Response<LegacyDataState>>(API.LegacyDataState);
+  }
+
+  async migrateLegacyData(target: MigrationTarget): Promise<Response<MigrationResult>> {
+    return await this.call<Response<MigrationResult>>(API.LegacyDataMigrate, {
+      profileId: target.profileId,
+      newProfileName: target.newProfileName,
+    });
+  }
+
+  async removeLegacyData(): Promise<Response<{ archivePath: string }>> {
+    return await this.call<Response<{ archivePath: string }>>(API.LegacyDataRemove);
+  }
+
   async startShareReceiving(): Promise<Response<ShareReceiveInfo>> {
-    return await invoke<Response<ShareReceiveInfo>>(API.ShareStartReceiving);
+    return await this.call<Response<ShareReceiveInfo>>(API.ShareStartReceiving);
   }
 
   async stopShareReceiving(): Promise<Response<null>> {
-    return await invoke<Response<null>>(API.ShareStopReceiving);
+    return await this.call<Response<null>>(API.ShareStopReceiving);
   }
 
   async startShareDiscovery(): Promise<Response<null>> {
-    return await invoke<Response<null>>(API.ShareStartDiscovery);
+    return await this.call<Response<null>>(API.ShareStartDiscovery);
   }
 
   async stopShareDiscovery(): Promise<Response<null>> {
-    return await invoke<Response<null>>(API.ShareStopDiscovery);
+    return await this.call<Response<null>>(API.ShareStopDiscovery);
   }
 
   async sendShareData(peer: SharePeer, code: string): Promise<Response<ShareSendResult>> {
-    return await invoke<Response<ShareSendResult>>(API.ShareSendData, { peer, code });
+    return await this.call<Response<ShareSendResult>>(API.ShareSendData, { peer, code });
   }
 
   async testShareConnection(peer: SharePeer, code: string): Promise<Response<ShareSendResult>> {
-    return await invoke<Response<ShareSendResult>>(API.ShareTestConnection, { peer, code });
+    return await this.call<Response<ShareSendResult>>(API.ShareTestConnection, { peer, code });
   }
 
   async respondShareOffer(offerId: string, decision: ShareDecision): Promise<Response<null>> {
-    return await invoke<Response<null>>(API.ShareRespondOffer, { offerId, decision });
+    return await this.call<Response<null>>(API.ShareRespondOffer, { offerId, decision });
   }
 
   async restoreShareBackup(path: string): Promise<Response<null>> {
-    return await invoke<Response<null>>(API.ShareRestoreBackup, { path });
+    return await this.call<Response<null>>(API.ShareRestoreBackup, { path });
   }
 
   async listShareBackups(): Promise<Response<ShareBackup[]>> {
-    return await invoke<Response<ShareBackup[]>>(API.ShareListBackups);
+    return await this.call<Response<ShareBackup[]>>(API.ShareListBackups);
   }
 
   onShareEvent(callback: (event: ShareEvent) => void): Unsubscribe {

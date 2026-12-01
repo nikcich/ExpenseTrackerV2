@@ -22,6 +22,7 @@ type PendingOffer = {
   offerId: string;
   fromName: string;
   summary: ShareTransferSummary;
+  profileName: string;
 };
 
 type Visibility =
@@ -93,7 +94,7 @@ const NearbyShareContent = () => {
           case "offer":
             setOffers((prev) => [
               ...prev,
-              { offerId: event.offerId, fromName: event.fromName, summary: event.summary },
+              { offerId: event.offerId, fromName: event.fromName, summary: event.summary, profileName: event.profileName },
             ]);
             break;
           case "offerExpired":
@@ -290,6 +291,7 @@ const IncomingOffer = ({
   onRespond: (offer: PendingOffer, decision: ShareDecision) => void;
 }) => {
   const [confirmingReplace, setConfirmingReplace] = useState(false);
+  const into = offer.profileName || "this device";
 
   return (
     <div className={styles.offer} role="alertdialog" aria-label={`Incoming data from ${offer.fromName}`}>
@@ -297,11 +299,14 @@ const IncomingOffer = ({
         <FiDownload />
         <span className={styles.offerTitle}>{offer.fromName} wants to send you their data</span>
       </div>
-      <span className={styles.offerSummary}>{describeSummary(offer.summary)}</span>
+      <span className={styles.offerSummary}>
+        {describeSummary(offer.summary)}
+        {offer.profileName ? ` · goes into ${offer.profileName}` : ""}
+      </span>
       <span className={styles.hint}>
         {confirmingReplace
-          ? "This deletes all data on this device and uses theirs instead. A backup is kept so you can undo."
-          : "Merge adds what you don't have yet. Replace swaps all your data for theirs. Save as file keeps a copy in Downloads and changes nothing here."}
+          ? `This deletes all data in ${into} and uses theirs instead. A backup is kept so you can undo.`
+          : `Merge adds what ${into} doesn't have yet. Replace swaps all of ${into}'s data for theirs. Save as file keeps a copy in Downloads and changes nothing here.`}
       </span>
       <div className={styles.actions}>
         <button className={styles.btn} onClick={() => onRespond(offer, "decline")}>

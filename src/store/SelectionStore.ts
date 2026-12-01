@@ -1,4 +1,5 @@
 import { createStore } from "./generic-store";
+import { registerProfileReset } from "@/store/ProfileStore";
 
 type Selection = {
   selection: string[];
@@ -24,3 +25,5 @@ export const setSelection = (
     setSelectionStore({ selection });
   }
 };
+
+registerProfileReset(() => setSelection([]));

@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import cx from "classnames";
-import { LuChevronRight, LuEllipsis, LuSettings } from "react-icons/lu";
+import { LuCheck, LuChevronRight, LuEllipsis, LuSettings, LuSettings2 } from "react-icons/lu";
+import { ProfileAvatar } from "@/components/ProfileSwitcher/ProfileSwitcher";
+import { setActiveProfile, useActiveProfile, useProfiles } from "@/store/ProfileStore";
+import { openSettings } from "@/store/SettingsNavStore";
 import { enableOverlay, Overlay } from "@/store/OverlayStore";
 import { useVisibleNavSections } from "@/hooks/useVisibleNav";
 import { ALL_NAV_ITEMS, MOBILE_TAB_PAGES, NAV_FOOTER_ITEMS, isActivePage, type NavItem } from "@/types/nav";
@@ -16,6 +19,8 @@ export const MobileTabBar = () => {
   const { pathname } = useLocation();
   const sections = useVisibleNavSections();
   const [moreOpen, setMoreOpen] = useState(false);
+  const profiles = useProfiles();
+  const activeProfile = useActiveProfile();
 
   useEffect(() => setMoreOpen(false), [pathname]);
 
@@ -72,6 +77,38 @@ export const MobileTabBar = () => {
         <div className={styles.backdrop} onClick={() => setMoreOpen(false)}>
           <div className={styles.sheet} role="dialog" aria-label="More" onClick={(e) => e.stopPropagation()}>
             <div className={styles.grabber} aria-hidden />
+            {profiles.length > 0 && (
+              <div className={styles.group}>
+                <span className={styles.groupTitle}>Profile</span>
+                <div className={styles.groupBody}>
+                  {profiles.map((profile) => (
+                    <button
+                      key={profile.id}
+                      className={cx(styles.sheetRow, profile.id === activeProfile?.id && styles.sheetRowActive)}
+                      onClick={() => {
+                        setActiveProfile(profile.id);
+                        setMoreOpen(false);
+                      }}
+                    >
+                      <ProfileAvatar profile={profile} large />
+                      <span className={styles.sheetLabel}>{profile.name}</span>
+                      {profile.id === activeProfile?.id && <LuCheck className={styles.sheetChevron} />}
+                    </button>
+                  ))}
+                  <button
+                    className={styles.sheetRow}
+                    onClick={() => {
+                      setMoreOpen(false);
+                      openSettings("profiles");
+                    }}
+                  >
+                    <LuSettings2 className={styles.sheetIcon} />
+                    <span className={styles.sheetLabel}>Manage profiles</span>
+                    <LuChevronRight className={styles.sheetChevron} />
+                  </button>
+                </div>
+              </div>
+            )}
             {moreSections.map((section, i) => (
               <div key={section.title ?? i} className={styles.group}>
                 {section.title && <span className={styles.groupTitle}>{section.title}</span>}

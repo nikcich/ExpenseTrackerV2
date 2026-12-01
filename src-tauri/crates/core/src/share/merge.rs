@@ -69,6 +69,48 @@ fn as_object(value: &Value) -> Map<String, Value> {
     value.as_object().cloned().unwrap_or_default()
 }
 
+/// Checks that nothing in `source` got lost in `merged`. Used before committing a migration.
+pub fn verify_superset(source: &Value, merged: &Value) -> Result<(), String> {
+    let source = as_object(&strip_local(source));
+    let merged = as_object(merged);
+    for (key, theirs) in &source {
+        let Some(mine) = merged.get(key) else {
+            return Err(format!("\"{key}\" is missing after the migration"));
+        };
+        let missing = if key == EXPENSES_KEY || MAP_KEYS.contains(&key.as_str()) {
+            let have = mine.as_object();
+            theirs
+                .as_object()
+                .map_or(0, |t| t.keys().filter(|id| !have.is_some_and(|h| h.contains_key(*id))).count())
+        } else if ID_ARRAY_KEYS.contains(&key.as_str()) {
+            let have: HashSet<&str> = mine
+                .as_array()
+                .map(|a| a.iter().filter_map(|v| v.get("id").and_then(Value::as_str)).collect())
+                .unwrap_or_default();
+            theirs.as_array().map_or(0, |t| {
+                t.iter()
+                    .filter_map(|v| v.get("id").and_then(Value::as_str))
+                    .filter(|id| !have.contains(id))
+                    .count()
+            })
+        } else if STRING_SET_KEYS.contains(&key.as_str()) {
+            let have: HashSet<&str> = mine
+                .as_array()
+                .map(|a| a.iter().filter_map(Value::as_str).collect())
+                .unwrap_or_default();
+            theirs
+                .as_array()
+                .map_or(0, |t| t.iter().filter_map(Value::as_str).filter(|v| !have.contains(v)).count())
+        } else {
+            0
+        };
+        if missing > 0 {
+            return Err(format!("{missing} item(s) in \"{key}\" did not make it across"));
+        }
+    }
+    Ok(())
+}
+
 pub fn strip_local(data: &Value) -> Value {
     let mut obj = as_object(data);
     for key in LOCAL_ONLY_KEYS {
@@ -97,7 +139,11 @@ pub fn merge(current: &Value, incoming: &Value) -> (Value, MergeSummary) {
         let mine = next.remove(&key);
         let merged = match mine {
             None => {
-                summary.other_added += count_records(&key, &theirs);
+                if key == EXPENSES_KEY {
+                    summary.added += theirs.as_object().map_or(0, Map::len);
+                } else {
+                    summary.other_added += count_records(&key, &theirs);
+                }
                 theirs
             }
             Some(mine) if key == EXPENSES_KEY => merge_expenses(mine, &theirs, &mut summary),
@@ -245,6 +291,16 @@ mod tests {
             e["group"] = json!(g);
         }
         e
+    }
+
+    #[test]
+    fn merging_into_an_empty_profile_counts_every_expense_as_added() {
+        let incoming = json!({ "expenses": { "a": expense("a", &[], None), "b": expense("b", &[], None) } });
+        let (merged, summary) = merge(&Value::Null, &incoming);
+        assert_eq!(summary.added, 2);
+        assert_eq!(summary.skipped, 0);
+        assert_eq!(merged["expenses"].as_object().unwrap().len(), 2);
+        assert!(summary.describe().starts_with("Added 2 expenses"));
     }
 
     #[test]

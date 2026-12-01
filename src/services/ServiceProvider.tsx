@@ -10,6 +10,7 @@ import { BehaviorSubject } from "rxjs";
 import type { ExpenseTrackerService } from "./ExpenseTrackerService";
 import { TauriService } from "./TauriService";
 import { MockService } from "./MockService";
+import { activeProfileId$, refreshProfiles } from "@/store/ProfileStore";
 
 let defaultServiceFactory: () => ExpenseTrackerService = () => new TauriService();
 export const setDefaultServiceFactory = (factory: () => ExpenseTrackerService) => {
@@ -53,16 +54,42 @@ export const ExpenseTrackerServiceProvider = ({
     [service],
   );
 
-  const [active, setActive] = useState<ExpenseTrackerService>(() =>
-    mockMode$.getValue() ? (mockService ?? new MockService()) : base,
+  const [mock, setMock] = useState<ExpenseTrackerService | null>(() =>
+    mockMode$.getValue() ? (mockService ?? new MockService()) : null,
   );
+  const [profileId, setProfileId] = useState<string | null>(() => activeProfileId$.getValue());
 
   useEffect(() => {
     const subscription = mockMode$.subscribe((enabled) => {
-      setActive(enabled ? (mockService ?? new MockService()) : base);
+      setMock(enabled ? (mockService ?? new MockService()) : null);
     });
     return () => subscription.unsubscribe();
-  }, [base, mockService]);
+  }, [mockService]);
+
+  useEffect(() => {
+    const subscription = activeProfileId$.subscribe(setProfileId);
+    return () => subscription.unsubscribe();
+  }, []);
+
+  const active = useMemo<ExpenseTrackerService>(
+    () => mock ?? (base.withProfile ? base.withProfile(profileId) : base),
+    [mock, base, profileId],
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    const load = () => {
+      if (!cancelled) void refreshProfiles(mock ?? base, { adoptActive: !mock });
+    };
+    load();
+    const unsubscribe = (mock ?? base).onStoreChanged((key) => {
+      if (key === "profiles") load();
+    });
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
+  }, [base, mock]);
 
   useEffect(() => {
     activeService$.next(active);

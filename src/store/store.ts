@@ -2,6 +2,7 @@ import { BalanceSnapshot, BudgetLine, BudgetMap, BalanceSnapshotsMap, DynamicCsv
 import { createDebouncedObservableHook, createObservableHook, createStoreHook } from "../utils/utils";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { BehaviorSubject } from "rxjs";
+import { registerProfileReset } from "./ProfileStore";
 
 export const instantBrushRange$ = new BehaviorSubject<[number, number] | undefined>(undefined);
 
@@ -359,3 +360,5 @@ export function useBudgets() {
 
   return { budgets, addBudget, updateBudget, removeBudget };
 }
+
+registerProfileReset(() => setInstantBrushRange(undefined));

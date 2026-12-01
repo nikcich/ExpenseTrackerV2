@@ -1,4 +1,5 @@
 import { createStore } from "./generic-store";
+import { registerProfileReset } from "@/store/ProfileStore";
 import { FilterRule } from "@/utils/custom-filter";
 
 export type NavFilter = {
@@ -36,3 +37,5 @@ export const takeNavReturn = (): string | null => {
   setState({ navFilter: { ...current, returnTo: undefined } });
   return current.returnTo;
 };
+
+registerProfileReset(() => clearNavFilter());

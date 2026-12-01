@@ -6,6 +6,12 @@ Expense Tracker V2 is a desktop application for personal finance management, bui
 
 ![alt text](./src/assets/Overview.png)
 
+## Profiles
+
+Keep separate data sets side by side, for example "Dad", "Mom" and "Child 1". Each profile has its own transactions, budgets, accounts, forecast and settings. Switch from the avatar at the bottom of the sidebar (or **More → Profile** on a phone) and manage them under **Settings → Profiles**. Profiles are for organizing, not security: anyone who can open the app can open any profile.
+
+**Updating from an older version.** Your existing data is not touched. After the update the app opens on an empty "Main" profile and shows a banner: *We found data from a previous version*. Choose **Review and migrate**, say whose data it is (an existing profile or a new one), and it is copied across. The original stays in place, a backup is taken first, running it again never duplicates anything, and you can undo from the notification. Once you've checked everything, **Settings → Data → Remove the old copy** frees the space (an archive file is kept).
+
 ## Hosted version (Docker)
 
 The same app can run as a web page served from a container, with your data stored on a mounted volume.

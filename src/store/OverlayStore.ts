@@ -1,4 +1,5 @@
 import { createStore } from "./generic-store";
+import { registerProfileReset } from "@/store/ProfileStore";
 
 export enum Overlay {
   DateRangeModal = "DateRangeModal",
@@ -11,13 +12,14 @@ export enum Overlay {
   FilterModal = "FilterModal",
   AutoCategorizeModal = "AutoCategorizeModal",
   NearbyShareModal = "NearbyShareModal",
+  MigrateDataModal = "MigrateDataModal",
 }
 
 type OverlayStore = {
   visibleOverlay: Overlay | undefined;
 };
 
-export const { useStore: useOverlayStore, setState: setOverlayStore } =
+export const { useStore: useOverlayStore, setState: setOverlayStore, getState: getOverlayStore } =
   createStore<OverlayStore>({
     visibleOverlay: undefined,
   });
@@ -34,3 +36,7 @@ export const useActiveOverlay = () => {
   const visibleOverlay = useOverlayStore("visibleOverlay");
   return visibleOverlay;
 };
+
+registerProfileReset(() => {
+  if (getOverlayStore().visibleOverlay !== Overlay.SettingsModal) closeAllOverlays();
+});

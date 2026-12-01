@@ -1,4 +1,5 @@
 import { createStore } from "./generic-store";
+import { registerProfileReset } from "@/store/ProfileStore";
 import { FilterRule } from "@/utils/custom-filter";
 
 type FilterState = {
@@ -26,3 +27,5 @@ export const setFilterRules = (
     setFilterStore({ rules });
   }
 };
+
+registerProfileReset(() => setFilterRules([]));

@@ -177,6 +177,7 @@
   flex-shrink: 0;
   display: flex;
   align-items: center;
+  gap: 0.35rem;
 }
 
 .numberField {
@@ -310,6 +311,22 @@
     border-right: none;
     border-bottom: 1px solid var(--border-color);
     gap: 0.25rem;
+    mask-image: linear-gradient(to right, black calc(100% - 1.5rem), transparent);
+  }
+
+  .rowStacked {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.6rem;
+
+    .rowControl {
+      width: 100%;
+
+      > input {
+        flex: 1 1 auto;
+        min-width: 0;
+      }
+    }
   }
 
   .sidebarTitle {
@@ -318,7 +335,7 @@
 
   .tab {
     flex-shrink: 0;
-    padding: 0.5rem 0.65rem;
+    padding: 0.5rem 0.55rem;
     font-size: 0.82rem;
   }
 

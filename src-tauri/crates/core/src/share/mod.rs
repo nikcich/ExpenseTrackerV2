@@ -1,6 +1,6 @@
-mod merge;
-mod protocol;
-mod transfer;
+pub(crate) mod merge;
+pub(crate) mod protocol;
+pub(crate) mod transfer;
 
 pub use transfer::ReceiveDecision;
 
@@ -14,7 +14,7 @@ use std::collections::HashMap;
 use std::net::IpAddr;
 use std::sync::Mutex;
 use std::time::Duration;
-use crate::host::HostRef;
+use crate::host::Scope;
 use tokio::task::JoinHandle;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::oneshot;
@@ -61,7 +61,13 @@ enum ShareEvent {
     #[serde(rename_all = "camelCase")]
     PeerLost { id: String },
     #[serde(rename_all = "camelCase")]
-    Offer { offer_id: String, from_name: String, summary: TransferSummary },
+    Offer {
+        offer_id: String,
+        from_name: String,
+        summary: TransferSummary,
+        profile_id: String,
+        profile_name: String,
+    },
     #[serde(rename_all = "camelCase")]
     OfferExpired { offer_id: String },
     #[serde(rename_all = "camelCase")]
@@ -90,13 +96,13 @@ struct SendResult {
     message: String,
 }
 
-pub fn backup_before_import(app: &HostRef) -> Result<String, String> {
+pub fn backup_before_import(app: &Scope) -> Result<String, String> {
     let path = transfer::backup_current(app, transfer::BackupReason::Import)?;
     emit(app, ShareEvent::BackupsChanged);
     Ok(path)
 }
 
-fn emit(app: &HostRef, event: ShareEvent) {
+fn emit(app: &Scope, event: ShareEvent) {
     if let Ok(value) = serde_json::to_value(event) {
         app.emit_share_event(value);
     }
@@ -148,7 +154,7 @@ fn stop_receive_session(state: &ShareState) {
     }
 }
 
-pub async fn share_start_receiving(app: &HostRef) -> Response {
+pub async fn share_start_receiving(app: &Scope) -> Response {
     let state = app.share_state();
     stop_receive_session(state);
 
@@ -190,12 +196,12 @@ pub async fn share_start_receiving(app: &HostRef) -> Response {
     )
 }
 
-pub fn share_stop_receiving(app: &HostRef) -> Response {
+pub fn share_stop_receiving(app: &Scope) -> Response {
     stop_receive_session(app.share_state());
     Response::ok("Stopped receiving".to_string(), Option::<()>::None)
 }
 
-pub fn share_start_discovery(app: &HostRef) -> Response {
+pub fn share_start_discovery(app: &Scope) -> Response {
     let state = app.share_state();
     if let Ok(mut guard) = state.browse.lock() {
         if let Some(task) = guard.take() {
@@ -250,7 +256,7 @@ pub fn share_start_discovery(app: &HostRef) -> Response {
     Response::ok("Scanning".to_string(), Option::<()>::None)
 }
 
-pub fn share_stop_discovery(app: &HostRef) -> Response {
+pub fn share_stop_discovery(app: &Scope) -> Response {
     let state = app.share_state();
     if let Ok(mut guard) = state.browse.lock() {
         if let Some(task) = guard.take() {
@@ -265,7 +271,7 @@ pub fn share_stop_discovery(app: &HostRef) -> Response {
     Response::ok("Stopped scanning".to_string(), Option::<()>::None)
 }
 
-pub fn share_respond_offer(app: &HostRef, offer_id: String, decision: ReceiveDecision) -> Response {
+pub fn share_respond_offer(app: &Scope, offer_id: String, decision: ReceiveDecision) -> Response {
     let state = app.share_state();
     let sender = state.pending.lock().ok().and_then(|mut p| p.remove(&offer_id));
     match sender.map(|tx| tx.send(decision)) {
@@ -274,7 +280,7 @@ pub fn share_respond_offer(app: &HostRef, offer_id: String, decision: ReceiveDec
     }
 }
 
-pub async fn share_send_data(app: &HostRef, peer: SharePeer, code: String) -> Response {
+pub async fn share_send_data(app: &Scope, peer: SharePeer, code: String) -> Response {
     match send_data(app, &peer, code.trim()).await {
         Ok(result) => Response::ok(
             if result.accepted { "Accepted" } else { "Declined" }.to_string(),
@@ -291,14 +297,14 @@ pub async fn share_test_connection(peer: SharePeer, code: String) -> Response {
     }
 }
 
-pub fn share_list_backups(app: &HostRef) -> Response {
+pub fn share_list_backups(app: &Scope) -> Response {
     match transfer::list_backups(app) {
         Ok(backups) => Response::ok("Backups".to_string(), backups),
         Err(e) => Response::err(e, Option::<()>::None),
     }
 }
 
-pub fn share_restore_backup(app: &HostRef, path: String) -> Response {
+pub fn share_restore_backup(app: &Scope, path: String) -> Response {
     match transfer::restore_backup(app, &path) {
         Ok(()) => {
             emit(app, ShareEvent::BackupsChanged);
@@ -308,7 +314,7 @@ pub fn share_restore_backup(app: &HostRef, path: String) -> Response {
     }
 }
 
-fn is_own_instance(app: &HostRef, fullname: &str) -> bool {
+fn is_own_instance(app: &Scope, fullname: &str) -> bool {
     app.share_state()
         .receive
         .lock()
@@ -355,7 +361,7 @@ async fn test_connection(peer: &SharePeer, code: &str) -> Result<SendResult, Str
     }
 }
 
-async fn send_data(app: &HostRef, peer: &SharePeer, code: &str) -> Result<SendResult, String> {
+async fn send_data(app: &Scope, peer: &SharePeer, code: &str) -> Result<SendResult, String> {
     let outgoing = transfer::build_outgoing(app)?;
     let mut paired = connect_and_pair(peer, code).await?;
 
@@ -407,7 +413,7 @@ async fn send_data(app: &HostRef, peer: &SharePeer, code: &str) -> Result<SendRe
     }
 }
 
-async fn accept_loop(app: HostRef, listener: TcpListener, code: String, my_name: String) {
+async fn accept_loop(app: Scope, listener: TcpListener, code: String, my_name: String) {
     let mut wrong_codes = 0;
     loop {
         let Ok((stream, _)) = listener.accept().await else { continue };
@@ -437,7 +443,7 @@ async fn accept_loop(app: HostRef, listener: TcpListener, code: String, my_name:
 }
 
 async fn handle_connection(
-    app: &HostRef,
+    app: &Scope,
     stream: TcpStream,
     code: &str,
     my_name: &str,
@@ -467,6 +473,8 @@ async fn handle_connection(
             offer_id: offer_id.clone(),
             from_name: paired.peer_name.clone(),
             summary,
+            profile_id: app.profile().to_string(),
+            profile_name: app.profile_name(),
         },
     );
 

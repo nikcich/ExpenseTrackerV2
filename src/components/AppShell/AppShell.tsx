@@ -7,6 +7,7 @@ import { useGlobalShortcuts } from "@/hooks/useGlobalShortcuts";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { ErrorFallback } from "./ErrorFallback";
 import { MockBanner } from "./MockBanner";
+import { LegacyDataBanner } from "@/components/LegacyDataBanner/LegacyDataBanner";
 import { MobileTabBar } from "./MobileTabBar";
 import styles from "./AppShell.module.scss";
 
@@ -19,6 +20,7 @@ const DesktopShell = ({ children }: { children: ReactNode }) => (
     <SideNav />
     <div className={styles.desktopMain}>
       <MockBanner />
+      <LegacyDataBanner />
       <div className={styles.content}>
         <Page>{children}</Page>
       </div>
@@ -29,6 +31,7 @@ const DesktopShell = ({ children }: { children: ReactNode }) => (
 const MobileShell = ({ children }: { children: ReactNode }) => (
   <div className={styles.mobile}>
     <MockBanner />
+    <LegacyDataBanner />
     <div className={styles.content}>
       <Page>{children}</Page>
     </div>

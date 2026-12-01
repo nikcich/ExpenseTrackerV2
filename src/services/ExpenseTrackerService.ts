@@ -33,6 +33,42 @@ export type ImportAllDataResponse = {
   backup_path?: string;
 };
 
+export type Profile = {
+  id: string;
+  name: string;
+};
+
+export type ProfilesResponse = {
+  profiles: Profile[];
+  schemaVersion: number;
+};
+
+export type LegacyMigrationInfo = {
+  at: string;
+  profileId: string;
+  profileName: string;
+  expenses: number;
+  legacyRemoved: boolean;
+};
+
+export type LegacyDataState = {
+  present: boolean;
+  summary: ShareTransferSummary | null;
+  migrated: LegacyMigrationInfo | null;
+};
+
+export type MigrationTarget = {
+  profileId?: string;
+  newProfileName?: string;
+};
+
+export type MigrationResult = {
+  message: string;
+  backupPath: string;
+  profileId: string;
+  profileName: string;
+};
+
 export type UpdateCheckResult = {
   updateAvailable: boolean;
   currentVersion: string;
@@ -72,7 +108,7 @@ export type ShareDecision = "decline" | "merge" | "replace" | "save";
 export type ShareBackup = {
   path: string;
   createdAt: string | null;
-  reason: "merge" | "replace" | "restore" | "import" | null;
+  reason: "merge" | "replace" | "restore" | "import" | "migration" | null;
   fromName: string | null;
   expenses: number;
 };
@@ -80,7 +116,14 @@ export type ShareBackup = {
 export type ShareEvent =
   | { type: "peerFound"; peer: SharePeer }
   | { type: "peerLost"; id: string }
-  | { type: "offer"; offerId: string; fromName: string; summary: ShareTransferSummary }
+  | {
+      type: "offer";
+      offerId: string;
+      fromName: string;
+      summary: ShareTransferSummary;
+      profileId: string;
+      profileName: string;
+    }
   | { type: "offerExpired"; offerId: string }
   | { type: "applied"; offerId: string; fromName: string; message: string; backupPath: string }
   | { type: "saved"; offerId: string; fromName: string; message: string; path: string }
@@ -92,7 +135,8 @@ export type ShareEvent =
 export interface ExpenseTrackerService {
   getStoreValue<T>(key: string): Promise<Response<T>>;
   setStoreValue<T>(key: string, value: T): Promise<Response<null>>;
-  onStoreChanged(callback: (key: string) => void): Unsubscribe;
+  onStoreChanged(callback: (key: string, profile?: string) => void): Unsubscribe;
+  withProfile?(profileId: string | null): ExpenseTrackerService;
 
   addExpenseManual(expense: Expense): Promise<Response<null>>;
   updateExpense(hash: string, expense: Expense): Promise<Response<null>>;
@@ -129,6 +173,14 @@ export interface ExpenseTrackerService {
   openFileDialog(options?: OpenFileDialogOptions): Promise<string | string[] | null>;
   saveFileDialog(options?: SaveFileDialogOptions): Promise<string | null>;
   revealItemInDir(path: string): Promise<void>;
+
+  listProfiles(): Promise<Response<ProfilesResponse>>;
+  createProfile(name: string): Promise<Response<Profile>>;
+  renameProfile(id: string, name: string): Promise<Response<Profile>>;
+  deleteProfile(id: string): Promise<Response<{ backupPath?: string | null }>>;
+  getLegacyDataState(): Promise<Response<LegacyDataState>>;
+  migrateLegacyData(target: MigrationTarget): Promise<Response<MigrationResult>>;
+  removeLegacyData(): Promise<Response<{ archivePath: string }>>;
 
   signOut?(): Promise<void>;
 
