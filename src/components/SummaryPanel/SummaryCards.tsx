@@ -1,6 +1,7 @@
 import { memo } from "react";
 import { Delta } from "./Delta";
-import { SummaryPanel, type PanelMetric } from "@/components/SummaryPanel/SummaryPanel";
+import { SummaryPanel, type PanelMetric } from "./SummaryPanel";
+import { AnimatedNumber } from "@/components/AnimatedNumber/AnimatedNumber";
 import { formatCurrency } from "@/utils/utils";
 
 export type SummaryKey = "income" | "spent" | "net" | "savings";
@@ -52,12 +53,12 @@ export const SummaryCards = memo(function SummaryCards({
   ): PanelMetric => ({
     key,
     label,
-    value: formatCurrency(value),
+    value: <AnimatedNumber value={value} format={formatCurrency} />,
     tone,
     hint,
     sub: (
       <>
-        {comparisonLabel && <Delta chip current={value} previous={prev} goodUp={goodUp} />}
+        {comparisonLabel && <Delta current={value} previous={prev} goodUp={goodUp} />}
         {extra && <span>{extra}</span>}
       </>
     ),

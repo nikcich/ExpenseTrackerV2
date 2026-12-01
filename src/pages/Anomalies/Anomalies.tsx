@@ -10,12 +10,15 @@ import { RecordList, RecordRow } from "@/components/RecordList/RecordList";
 import { useExpenses } from "@/hooks/expenses";
 import { detectAnomalies, Anomaly } from "@/utils/anomalies";
 import { formatCurrency } from "@/utils/utils";
+import { pad2 } from "@/utils/periods";
 import { useSettingsStore } from "@/store/SettingsStore";
 import { setNavFilter } from "@/store/NavFilterStore";
 import { enableOverlay, Overlay } from "@/store/OverlayStore";
 import { Pages } from "@/types/routes";
 import { dateRangeRules, categoryRule, FilterRule } from "@/utils/custom-filter";
 import styles from "./Anomalies.module.scss";
+import { plural } from "@/utils/text";
+import { AnimatedNumber } from "@/components/AnimatedNumber/AnimatedNumber";
 
 type Order = "NEWEST" | "BIGGEST";
 
@@ -23,15 +26,12 @@ const monthDate = (month: string) => new Date(`${month}-01T00:00:00`);
 const monthLabel = (month: string): string => format(monthDate(month), "MMMM yyyy");
 const shortMonth = (month: string): string => format(monthDate(month), "MMM yyyy");
 
-const pad = (n: number) => String(n).padStart(2, "0");
 
 const monthRange = (month: string): { start: string; end: string } => {
   const [y, m] = month.split("-").map(Number);
   const lastDay = new Date(y, m, 0).getDate();
-  return { start: `${month}-01`, end: `${month}-${pad(lastDay)}` };
+  return { start: `${month}-01`, end: `${month}-${pad2(lastDay)}` };
 };
-
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 const describe = (a: Anomaly) =>
   `${a.multiplier.toFixed(1)}× your usual ${formatCurrency(a.typical)} · ${formatCurrency(a.excess)} more`;
@@ -124,14 +124,14 @@ export function Anomalies() {
                 {
                   key: "extra",
                   label: "Extra spending",
-                  value: formatCurrency(stats.extra),
+                  value: <AnimatedNumber value={stats.extra} format={formatCurrency} />,
                   tone: "warn",
                   sub: "above what's usual for those categories",
                 },
                 {
                   key: "found",
                   label: "Spikes found",
-                  value: anomalies.length,
+                  value: <AnimatedNumber value={anomalies.length} format={(n) => String(Math.round(n))} />,
                   sub: `across ${plural(byMonth.length, "month", "months")}`,
                 },
                 ...(stats.top
@@ -147,16 +147,18 @@ export function Anomalies() {
               ]}
             />
 
-            {order === "NEWEST" ? (
-              byMonth.map(({ month, items }) => (
-                <section key={month} className={styles.monthGroup}>
-                  <span className={styles.monthTitle}>{monthLabel(month)}</span>
-                  <RecordList>{items.map((a) => row(a, false))}</RecordList>
-                </section>
-              ))
-            ) : (
-              <RecordList>{biggest.map((a) => row(a, true))}</RecordList>
-            )}
+            <div className={styles.results}>
+              {order === "NEWEST" ? (
+                byMonth.map(({ month, items }) => (
+                  <section key={month} className={styles.monthGroup}>
+                    <span className={styles.monthTitle}>{monthLabel(month)}</span>
+                    <RecordList>{items.map((a) => row(a, false))}</RecordList>
+                  </section>
+                ))
+              ) : (
+                <RecordList>{biggest.map((a) => row(a, true))}</RecordList>
+              )}
+            </div>
           </>
         )}
 

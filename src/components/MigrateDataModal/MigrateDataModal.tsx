@@ -8,10 +8,9 @@ import type { LegacyDataState } from "@/services/ExpenseTrackerService";
 import { refreshProfiles, setActiveProfile, useActiveProfile, useProfiles } from "@/store/ProfileStore";
 import { toaster } from "@/components/ui/toaster";
 import styles from "./MigrateDataModal.module.scss";
+import { plural } from "@/utils/text";
 
 const NEW_PROFILE = "__new__";
-
-const plural = (n: number, one: string, many: string) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
 const day = (iso: string | null) =>
   iso ? new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : null;

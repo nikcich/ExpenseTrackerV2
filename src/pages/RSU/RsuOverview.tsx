@@ -18,6 +18,7 @@ import {
   type ValueTimeline,
 } from "./rsuPageUtils";
 import styles from "./RSU.module.scss";
+import { AnimatedNumber } from "@/components/AnimatedNumber/AnimatedNumber";
 
 const UPCOMING_COUNT = 5;
 
@@ -126,7 +127,7 @@ export function RsuOverview({
           {
             key: "yours",
             label: "Yours now",
-            value: formatRsuMoney(totalRsuValue),
+            value: <AnimatedNumber value={totalRsuValue} format={formatRsuMoney} />,
             sub: `${shares(heldShares)} delivered to you`,
           },
           ...(pendingSettlement.shares > 0
@@ -134,7 +135,7 @@ export function RsuOverview({
                 {
                   key: "waiting",
                   label: "Waiting to settle",
-                  value: formatRsuMoney(pendingSettlement.currentValue),
+                  value: <AnimatedNumber value={pendingSettlement.currentValue} format={formatRsuMoney} />,
                   sub: `${shares(pendingSettlement.shares)} vested, not yet delivered`,
                 },
               ]
@@ -144,7 +145,7 @@ export function RsuOverview({
                 {
                   key: "vesting",
                   label: "Still vesting",
-                  value: formatRsuMoney(unvested.currentValue),
+                  value: <AnimatedNumber value={unvested.currentValue} format={formatRsuMoney} />,
                   sub: (
                     <>
                       <span>{shares(unvested.shares)}</span>

@@ -1,18 +1,10 @@
 @use "breakpoints" as *;
+@use "page" as *;
+@use "motion" as *;
 
 .page {
-  padding: 1.5rem var(--page-pad-x) 2.5rem;
-  display: flex;
-  flex-direction: column;
-  gap: 1.5rem;
-  text-align: left;
-  height: 100%;
-  overflow-y: auto;
-  box-sizing: border-box;
-
-  > * {
-    flex-shrink: 0;
-  }
+  @include page;
+  @include stagger-in;
 }
 
 .introCard {

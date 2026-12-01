@@ -130,3 +130,20 @@ export const byGroup = (e: Expense) => {
   if (kind === "savings") return SAVINGS_GROUP;
   return e.group ?? "Ungrouped";
 };
+
+type SortDirection = "asc" | "desc";
+
+// Stored dates are "YYYY-MM-DDTHH:mm:ss", which sorts chronologically as plain text, so comparing the
+// strings avoids building two Date objects per comparison. Anything else falls back to real dates.
+const ISO_LOCAL = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/;
+
+/** Ties return 1 (not 0) in both directions, exactly as before, so the order of same-moment rows is unchanged. */
+export const compareDates = (date1: string, date2: string, order: SortDirection): number => {
+  const fast = ISO_LOCAL.test(date1) && ISO_LOCAL.test(date2);
+  const a = fast ? date1 : new Date(date1);
+  const b = fast ? date2 : new Date(date2);
+  if (order === "asc") {
+    return a < b ? -1 : 1;
+  }
+  return a > b ? -1 : 1;
+};

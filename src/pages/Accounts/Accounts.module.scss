@@ -1,18 +1,10 @@
 @use "breakpoints" as *;
+@use "page" as *;
+@use "motion" as *;
 
 .page {
-  padding: 1.5rem var(--page-pad-x) 2.5rem;
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  gap: 1.5rem;
-  overflow-y: auto;
-  box-sizing: border-box;
-  text-align: left;
-
-  > * {
-    flex-shrink: 0;
-  }
+  @include page;
+  @include stagger-in;
 }
 
 .netWorthValue,

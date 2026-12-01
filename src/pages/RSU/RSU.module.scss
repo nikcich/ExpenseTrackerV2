@@ -1,6 +1,8 @@
 @use "breakpoints" as *;
+@use "motion" as *;
 
 .page {
+  @include stagger-in;
   padding: 1.5rem var(--page-pad-x);
   height: 100%;
   display: flex;

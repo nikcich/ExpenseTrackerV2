@@ -47,7 +47,7 @@ import {
   groupAndSum,
   withTransparency,
 } from "@/utils/year-to-date";
-import { ChartWidgetType } from "@/store/ChartsStore";
+import { ChartWidgetType, CHART_LABELS } from "@/store/ChartsStore";
 import styles from "./Charts.module.scss";
 
 const useChartOpen = () => {
@@ -472,20 +472,20 @@ export type ChartWidgetDef = {
 export const CHART_WIDGET_DEFS: ChartWidgetDef[] = [
   {
     type: "income-vs-expenses",
-    label: "Income vs. expenses",
+    label: CHART_LABELS["income-vs-expenses"],
     description: "What came in, what went out, and what you saved in the selected range.",
     Component: IncomeVsExpensesWidget,
   },
   {
     type: "average-spending",
-    label: "Average monthly spending",
+    label: CHART_LABELS["average-spending"],
     description: "A typical month's spending, broken down by tag or group.",
     drillable: true,
     Component: AverageSpendingWidget,
   },
   {
     type: "date-grouped",
-    label: "Money in & out over time",
+    label: CHART_LABELS["date-grouped"],
     description: "Spending, income and savings for each day, month or year.",
     drillable: true,
     modes: Object.values(Mode),
@@ -494,7 +494,7 @@ export const CHART_WIDGET_DEFS: ChartWidgetDef[] = [
   },
   {
     type: "tag-stacked",
-    label: "Spending by category",
+    label: CHART_LABELS["tag-stacked"],
     description: "How each tag or group adds up over time.",
     drillable: true,
     modes: Object.values(Mode),
@@ -503,13 +503,13 @@ export const CHART_WIDGET_DEFS: ChartWidgetDef[] = [
   },
   {
     type: "year-to-date",
-    label: "Year over year",
+    label: CHART_LABELS["year-to-date"],
     description: "This year's running totals next to an earlier year's.",
     Component: YearToDateWidget,
   },
   {
     type: "sankey",
-    label: "Where your money goes",
+    label: CHART_LABELS["sankey"],
     description: "Income flowing into spending categories and savings.",
     minMobileWidth: 640,
     Component: SankeyWidget,

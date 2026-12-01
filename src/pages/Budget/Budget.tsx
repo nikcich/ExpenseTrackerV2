@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { SegmentGroup } from "@chakra-ui/react";
 import { format, getDaysInMonth } from "date-fns";
-import { FiChevronLeft, FiChevronRight } from "react-icons/fi";
+import { FiChevronRight } from "react-icons/fi";
 import { GenericPage } from "@/components/GenericPage/GenericPage";
 import { SummaryPanel } from "@/components/SummaryPanel/SummaryPanel";
 import { BreakdownToggle, type Breakdown } from "@/components/charts/BreakdownToggle";
@@ -19,7 +19,7 @@ import { useBudgets, useForecastConfig } from "@/store/store";
 import { useSettingsStore } from "@/store/SettingsStore";
 import { setNavFilter } from "@/store/NavFilterStore";
 import { useAllGroups, useAllTags } from "@/utils/tags";
-import { getLast12Months } from "@/pages/Overview/utils";
+import { getLast12Months, monthKey, pad2 } from "@/utils/periods";
 import { computePlanVsActual, UNGROUPED, type PlanRow } from "@/utils/plan-vs-actual";
 import type { CashFlowConfig, PayPeriod } from "@/utils/cash-flow-forecast";
 import { categoryRule, dateRangeRules, emptyGroupRule } from "@/utils/custom-filter";
@@ -27,6 +27,9 @@ import { formatCurrency } from "@/utils/utils";
 import type { BudgetKind, BudgetLine } from "@/types/types";
 import { Pages } from "@/types/routes";
 import styles from "./Budget.module.scss";
+import { PeriodStepper } from "@/components/PeriodStepper/PeriodStepper";
+import { useIntro } from "@/hooks/useIntro";
+import { AnimatedNumber } from "@/components/AnimatedNumber/AnimatedNumber";
 
 type Span = "MONTH" | "YTD";
 
@@ -34,8 +37,6 @@ type Draft = { kind: BudgetKind; name: string; monthly: number };
 
 const WARN_AT = 0.85;
 
-const pad = (n: number) => String(n).padStart(2, "0");
-const monthKey = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
 
 const monthsInSpan = (selected: Date, span: Span): string[] => {
   if (span === "MONTH") return [monthKey(selected)];
@@ -50,7 +51,7 @@ const monthBounds = (months: string[]): { start: string; end: string } => {
   const first = months[0];
   const [y, m] = months[months.length - 1].split("-").map(Number);
   const lastDay = new Date(y, m, 0).getDate();
-  return { start: `${first}-01`, end: `${months[months.length - 1]}-${pad(lastDay)}` };
+  return { start: `${first}-01`, end: `${months[months.length - 1]}-${pad2(lastDay)}` };
 };
 
 const suggestBudget = (actual: number, monthCount: number) =>
@@ -71,6 +72,7 @@ const ProgressBar = ({ row }: { row: PlanRow }) => {
 };
 
 export function Budget() {
+  const intro = useIntro();
   const navigate = useNavigate();
   const allExpenses = useExpenses();
   const income = useIncome();
@@ -183,25 +185,15 @@ export function Budget() {
       needsData={false}
       actions={
         <div className={styles.headerActions}>
-          <div className={styles.stepper}>
-            <button
-              className={styles.stepBtn}
-              onClick={() => setSelectedIndex(Math.max(0, selectedIndex - 1))}
-              disabled={selectedIndex === 0}
-              aria-label="Previous month"
-            >
-              <FiChevronLeft />
-            </button>
-            <span className={styles.stepLabel}>{format(selectedMonth, "MMM yyyy")}</span>
-            <button
-              className={styles.stepBtn}
-              onClick={() => setSelectedIndex(Math.min(monthOptions.length - 1, selectedIndex + 1))}
-              disabled={selectedIndex === monthOptions.length - 1}
-              aria-label="Next month"
-            >
-              <FiChevronRight />
-            </button>
-          </div>
+          <PeriodStepper
+            label={format(selectedMonth, "MMM yyyy")}
+            onPrev={() => setSelectedIndex(Math.max(0, selectedIndex - 1))}
+            canPrev={selectedIndex !== 0}
+            onNext={() => setSelectedIndex(Math.min(monthOptions.length - 1, selectedIndex + 1))}
+            canNext={selectedIndex !== monthOptions.length - 1}
+            prevLabel="Previous month"
+            nextLabel="Next month"
+          />
           <SegmentGroup.Root value={span} onValueChange={(e) => setSpan(e.value as Span)}>
             <SegmentGroup.Indicator />
             <SegmentGroup.Items
@@ -214,7 +206,7 @@ export function Budget() {
         </div>
       }
     >
-      <div className={styles.page}>
+      <div className={`${styles.page} ${intro ? styles.entering : ""}`}>
         <SummaryPanel
           metrics={[
             ...(hasGroupBudgets
@@ -222,7 +214,7 @@ export function Budget() {
                   {
                     key: "remaining",
                     label: remaining >= 0 ? "Remaining" : "Over budget",
-                    value: formatCurrency(Math.abs(remaining)),
+                    value: <AnimatedNumber value={Math.abs(remaining)} format={formatCurrency} />,
                     tone: remaining >= 0 ? ("pos" as const) : ("neg" as const),
                     sub: `of ${formatCurrency(plan.totals.budget)} budgeted${
                       daysLeft === null
@@ -237,7 +229,7 @@ export function Budget() {
             {
               key: "spent",
               label: "Spent",
-              value: formatCurrency(plan.totals.actual),
+              value: <AnimatedNumber value={plan.totals.actual} format={formatCurrency} />,
               sub:
                 hasGroupBudgets && unbudgetedSpending > 0
                   ? `${formatCurrency(unbudgetedSpending)} outside your budgets`
@@ -248,7 +240,7 @@ export function Budget() {
                   {
                     key: "forecast",
                     label: "Forecast",
-                    value: formatCurrency(plan.totals.forecast),
+                    value: <AnimatedNumber value={plan.totals.forecast} format={formatCurrency} />,
                     sub: `planned spending · ${formatCurrency(plan.income.actual)} of ${formatCurrency(plan.income.forecast)} income`,
                   },
                 ]

@@ -1,8 +1,9 @@
-import { memo, useMemo, useState } from "react";
+import { memo, useId, useMemo, useState } from "react";
 import * as d3 from "d3";
 import { formatCurrency } from "@/utils/utils";
 import { colorForName } from "@/utils/colors";
-import styles from "./Overview.module.scss";
+import { useIntro } from "@/hooks/useIntro";
+import styles from "./DonutChart.module.scss";
 
 const VB = 200;
 const VB_RADIUS = VB / 2;
@@ -41,6 +42,8 @@ export const DonutChart = memo(function DonutChart({
   onOpen?: (name: string) => void;
 }) {
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
+  const intro = useIntro();
+  const maskId = `donut-reveal-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
 
   const isDimmed = (i: number) => hoveredIndex !== null && hoveredIndex !== i;
 
@@ -78,7 +81,7 @@ export const DonutChart = memo(function DonutChart({
   const centerValue = formatCurrency(hovered ? hovered.amount : totalSpent);
 
   return (
-    <div className={styles.donutContainer}>
+    <div className={`${styles.donutContainer} ${intro ? styles.intro : ""}`}>
       <svg viewBox={`0 0 ${VB} ${VB}`} className={styles.donutSvg} onMouseLeave={() => setHoveredIndex(null)} role="img" aria-label="Spending by category">
         {pieData.length === 0 ? (
           <circle
@@ -90,6 +93,7 @@ export const DonutChart = memo(function DonutChart({
             strokeWidth={THICKNESS}
           />
         ) : (
+          <g mask={`url(#${maskId})`}>
           <g transform={`translate(${VB_RADIUS},${VB_RADIUS})`}>
             {pieData.map((d, i) => (
               <path
@@ -104,7 +108,25 @@ export const DonutChart = memo(function DonutChart({
               />
             ))}
           </g>
+          </g>
         )}
+        <defs>
+          <mask id={maskId}>
+            <circle
+              className={styles.donutSweep}
+              cx={VB_RADIUS}
+              cy={VB_RADIUS}
+              r={(INNER_R + VB_RADIUS) / 2}
+              fill="none"
+              stroke="white"
+              strokeWidth={THICKNESS + 8}
+              pathLength={1}
+              strokeDasharray={1}
+              strokeDashoffset={0}
+              transform={`rotate(-90 ${VB_RADIUS} ${VB_RADIUS})`}
+            />
+          </mask>
+        </defs>
         <text
           x={VB_RADIUS}
           y={VB_RADIUS - 8}
@@ -148,7 +170,7 @@ export const DonutChart = memo(function DonutChart({
                 <CategoryChange amount={row.amount} previous={row.previous} />
               </span>
               <span className={styles.legendBar} aria-hidden>
-                <span style={{ width: `${Math.max(pct, 1)}%`, background: color }} />
+                <span style={{ width: `${Math.max(pct, 1)}%`, background: color, ["--i" as string]: i }} />
               </span>
             </button>
           );

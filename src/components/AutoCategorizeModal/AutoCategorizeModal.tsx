@@ -1,4 +1,4 @@
-import { closeAllOverlays, Overlay } from "@/store/OverlayStore";
+import { closeAllOverlays, Overlay, useActiveOverlay } from "@/store/OverlayStore";
 import { GenericModal } from "../GenericModal/GenericModal";
 import { ModalHeader } from "../GenericModal/ModalHeader";
 import { Button, SegmentGroup } from "@chakra-ui/react";
@@ -15,6 +15,7 @@ import { useAllGroups, useAllTags } from "@/utils/tags";
 import { INCOME_GROUP, SAVINGS_GROUP } from "@/utils/expense-utils";
 import { useExpenseTrackerService } from "@/services/ServiceProvider";
 import styles from "./AutoCategorizeModal.module.scss";
+import { plural } from "@/utils/text";
 
 type Cluster = {
   key: string;
@@ -27,8 +28,6 @@ type Cluster = {
 };
 
 type LastAction = { originals: Expense[]; label: string };
-
-const plural = (n: number, one: string, many: string) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
 const formatSpan = (first: Date, last: Date) => {
   const a = format(first, "MMM yyyy");
@@ -77,10 +76,12 @@ export const AutoCategorizeModal = () => {
   const [busy, setBusy] = useState(false);
   const [reviewed, setReviewed] = useState(0);
   const [lastAction, setLastAction] = useState<LastAction | null>(null);
+  const open = useActiveOverlay() === Overlay.AutoCategorizeModal;
 
+  // The dialog is always mounted, so only do the (expensive) clustering while it is actually open.
   const clusters = useMemo(
-    () => buildClusters(allExpenses ?? [], mode).filter((c) => !skipped.has(c.key)),
-    [allExpenses, mode, skipped],
+    () => (open ? buildClusters(allExpenses ?? [], mode).filter((c) => !skipped.has(c.key)) : []),
+    [open, allExpenses, mode, skipped],
   );
 
   const options = useMemo(

@@ -10,10 +10,12 @@ import { computePlanVsActual } from "@/utils/plan-vs-actual";
 import { detectAnomalies } from "@/utils/anomalies";
 import { getExpenseKind } from "@/utils/expense-utils";
 import { formatCurrency } from "@/utils/utils";
+import { monthKey } from "@/utils/periods";
 import { enableOverlay, Overlay } from "@/store/OverlayStore";
 import { Pages } from "@/types/routes";
 import type { Expense } from "@/types/types";
 import styles from "./HeadsUp.module.scss";
+import { plural } from "@/utils/text";
 
 type Tone = "bad" | "warn" | "good" | "info";
 
@@ -29,10 +31,6 @@ type Item = {
 const WARN_AT = 0.85;
 const SEVERITY: Record<Tone, number> = { bad: 0, warn: 1, info: 2, good: 3 };
 const MAX_ITEMS = 4;
-
-const pad = (n: number) => String(n).padStart(2, "0");
-const monthKey = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
-const plural = (n: number, one: string, many: string) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
 const useForecastWarning = (enabled: boolean): Item | null => {
   const navigate = useNavigate();

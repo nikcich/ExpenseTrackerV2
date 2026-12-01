@@ -14,6 +14,7 @@ import {
 } from "@/components/RecordList/RecordList";
 import { vestsUsingGrant, settlementsUsingGrant, formatRsuMoney } from "./rsuPageUtils";
 import styles from "./RSU.module.scss";
+import { plural } from "@/utils/text";
 
 type Preset = "equal" | "front" | "back" | "custom";
 
@@ -53,8 +54,6 @@ const defaultSchedule = (): ScheduleForm => ({
 });
 
 const emptyGrant = (): Partial<Grant> => ({ name: "", stockId: "", grantPrice: 0, totalShares: 0 });
-
-const plural = (n: number, one: string, many: string) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
 const roundPct = (n: number) => Math.round(n * 100) / 100;
 

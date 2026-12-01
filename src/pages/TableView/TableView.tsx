@@ -23,25 +23,23 @@ import { useSelection, setSelection } from "@/store/SelectionStore";
 import { useFilterRules } from "@/store/FilterStore";
 import { useNavFilter, clearNavFilter, takeNavReturn } from "@/store/NavFilterStore";
 import { ALL_NAV_ITEMS } from "@/types/nav";
-import { getChartWidgetDef } from "@/pages/Charts/widgets";
-import type { ChartWidgetType } from "@/store/ChartsStore";
+import { CHART_LABELS, type ChartWidgetType } from "@/store/ChartsStore";
 import { matchesRules } from "@/utils/custom-filter";
 import { debounce } from "lodash";
 import { Pages } from "@/types/routes";
 import type { Expense } from "@/types/types";
 import { toaster } from "@/components/ui/toaster";
 import { useIsMobile } from "@/hooks/useIsMobile";
+import { plural } from "@/utils/text";
 
 const pageLabel = (path: string): string => {
   if (path.startsWith(`${Pages.Groups}/`)) return decodeURIComponent(path.slice(Pages.Groups.length + 1));
   if (path.startsWith(`${Pages.Charts}/`)) {
-    return getChartWidgetDef(path.slice(Pages.Charts.length + 1) as ChartWidgetType)?.label ?? "Charts";
+    return CHART_LABELS[path.slice(Pages.Charts.length + 1) as ChartWidgetType] ?? "Charts";
   }
   if (path === Pages.SelectionInsights) return "Insights";
   return ALL_NAV_ITEMS.find((i) => i.page === path)?.label ?? "Back";
 };
-
-const plural = (n: number, one: string, many: string) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
 const useUndoableDelete = () => {
   const service = useExpenseTrackerService();

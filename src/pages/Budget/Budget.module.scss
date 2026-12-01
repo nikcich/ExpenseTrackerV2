@@ -1,62 +1,16 @@
 @use "breakpoints" as *;
+@use "page" as *;
+@use "motion" as *;
 
 .page {
-  padding: 1.5rem var(--page-pad-x) 2.5rem;
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  gap: 1.5rem;
-  overflow-y: auto;
-  box-sizing: border-box;
-  text-align: left;
-
-  > * {
-    flex-shrink: 0;
-  }
+  @include page;
+  @include stagger-in;
 }
 
 .headerActions {
   display: flex;
   align-items: center;
   gap: 0.75rem;
-}
-
-.stepper {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.15rem;
-}
-
-.stepBtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 1.8rem;
-  height: 1.8rem;
-  border-radius: 999px;
-  border: none;
-  background: transparent;
-  color: var(--fg-muted);
-  cursor: pointer;
-
-  &:hover:not(:disabled) {
-    background: var(--bg-sunken);
-    color: var(--fg-default);
-  }
-
-  &:disabled {
-    opacity: 0.3;
-    cursor: default;
-  }
-}
-
-.stepLabel {
-  min-width: 5.5rem;
-  text-align: center;
-  font-size: 0.9rem;
-  font-weight: 600;
-  color: var(--fg-default);
-  font-variant-numeric: tabular-nums;
 }
 
 .positive {
@@ -197,7 +151,8 @@
   position: absolute;
   inset: 0 auto 0 0;
   border-radius: 999px;
-  transition: width 0.3s ease;
+  transform-origin: left center;
+  transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .fillOk {
@@ -395,14 +350,36 @@
 }
 
 @include mobile {
-  .stepBtn {
-    width: 2.4rem;
-    height: 2.4rem;
+  .linkBtn {
+    min-height: 2.25rem;
   }
 }
 
-@include mobile {
-  .linkBtn {
-    min-height: 2.25rem;
+@keyframes fill-grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes tick-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.entering {
+  .fill {
+    animation: fill-grow 800ms cubic-bezier(0.22, 1, 0.36, 1) 300ms backwards;
+  }
+
+  .forecastTick {
+    animation: tick-in 400ms ease-out 900ms backwards;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .entering .fill,
+  .entering .forecastTick {
+    animation: none;
   }
 }

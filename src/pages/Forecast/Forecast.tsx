@@ -17,6 +17,7 @@ import { LineChart } from "@/components/charts/LineChart";
 import { NumberInput, RecordList, RecordSection } from "@/components/RecordList/RecordList";
 import { ExpenseRuleRow, IncomeRuleRow } from "./ForecastRules";
 import styles from "./Forecast.module.scss";
+import { AnimatedNumber } from "@/components/AnimatedNumber/AnimatedNumber";
 
 const TAG_LIST_ID = "forecast-category-options";
 const AVG_DAYS_PER_MONTH = 30.44;
@@ -192,13 +193,13 @@ export function Forecast() {
                 {
                   key: "ending",
                   label: "Ending balance",
-                  value: formatCurrency(endingTotal),
+                  value: <AnimatedNumber value={endingTotal} format={formatCurrency} />,
                   sub: `${formatCurrency(result.summary.endingChecking)} checking · ${formatCurrency(result.summary.endingSavings)} savings`,
                 },
                 {
                   key: "lowest",
                   label: "Lowest checking",
-                  value: formatCurrency(result.summary.lowestChecking),
+                  value: <AnimatedNumber value={result.summary.lowestChecking} format={formatCurrency} />,
                   tone: goesNegative ? "neg" : undefined,
                   sub: `${lowestEvent ? `on ${formatLongDate(lowestEvent.date)}` : ""}${goesNegative ? " — checking would be overdrawn" : ""}`,
                   subTone: goesNegative ? "neg" : undefined,
@@ -206,7 +207,7 @@ export function Forecast() {
                 {
                   key: "surplus",
                   label: "Average monthly surplus",
-                  value: formatCurrency(monthlySurplus),
+                  value: <AnimatedNumber value={monthlySurplus} format={formatCurrency} />,
                   tone: monthlySurplus < 0 ? "neg" : "pos",
                   sub: `${formatCurrency(result.summary.totalIncome / months)} in · ${formatCurrency(result.summary.totalExpenses / months)} out`,
                 },

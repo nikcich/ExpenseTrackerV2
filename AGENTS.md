@@ -37,6 +37,22 @@ Existing reusable card components in `src/components/charts/`:
 
 `CoreTable` (`src/components/DataTable/DataTable.tsx`) is the reusable virtualized expenses table — props: `items: Expense[]`, `selectable?`. It owns selection, sorting, and the quick-wheel radial actions but no search/shell; page components render it inside a `GenericPage`. Used by TableView (with search + type/custom/nav filters), Overview, and InsightsView.
 
+### Shared helpers (use these instead of re-writing them)
+
+- `@/utils/periods`: `pad2`, `monthKey`, `endOfMonth`, `getLast12Months`, `getLastNYears`. `@/utils/text`: `plural(n, "item", "items")`. `compareDates` lives in `@/utils/expense-utils`.
+- `PeriodStepper` (`src/components/PeriodStepper/`): the "‹ Nov 2026 ›" control (Overview, Budget, SSDI, group detail). Pass `label`, `onPrev/onNext`, `canPrev/canNext`.
+- `DonutChart` (`src/components/DonutChart/`), `SummaryCards` + `Delta` (`src/components/SummaryPanel/`) are shared components; pages never import from other pages (chart names for back links come from `CHART_LABELS` in `ChartsStore`).
+- Page body styling: `@use "page" as *; .page { @include page; }` (or `@include page(2rem)` for a different gap) from `src/styles/_page.scss`. ChartDetail and RSU keep their own padding.
+- Performance rules: group expenses once with `indexExpenses` (`pages/Overview/utils.ts`, buckets by the `YYYY-MM` / `YYYY` text, no date parsing) rather than filtering the full list per period; `parseDate` has an ISO fast path, avoid date-fns `parse` in per-expense loops; `useExpensesStore()` returns one shared array per data change (do not rebuild it per component); the store poller only emits when data really changed, so do not deep-compare in components; modals that are always mounted must skip heavy work while closed (see `AutoCategorizeModal`).
+
+### Motion
+
+No animation library; CSS keyframes plus two tiny helpers, all disabled under `prefers-reduced-motion`.
+- `src/styles/_motion.scss`: `@include stagger-in;` on a page's `.page` fades its direct children up one after another. Keep children that swap content (toggles, lists) inside one stable wrapper, otherwise the stagger replays on every toggle.
+- `useIntro()` (`src/hooks/useIntro.ts`) is true for ~1.8s after mount. Use it to play entrance-only animations (donut sweep, share/progress bars, sparkline reveal, first table rows) so later data changes and scrolling never replay them. Its class is a local name: grep the module for an existing rule of that name first (Budget's `.intro` is a card style, hence `.entering` there).
+- `AnimatedNumber` (`src/components/AnimatedNumber/`) counts a value up on mount and glides on change; use it for `SummaryPanel` values.
+- Verify motion by sampling computed styles of the page container and `document.getAnimations()` during and after the animation, not only a settled screenshot.
+
 ### Record lists
 
 Pages where you create and edit records (Forecast rules, Accounts, RSU) use the shared `src/components/RecordList/RecordList.tsx`: `RecordSection` (title, one-line description, "+ Add" button in the header — omit `onAdd` when a prerequisite is missing and explain it in the list's `empty` text), `RecordList`, `RecordRow` (title, plain-language `summary`, right-aligned `trailing` value, chevron; expands inline to edit; with `expanded={false}` and an `onToggle` it acts as a navigation row), `RecordFields`/`RecordField` (label, `hint`, `error`, `wide`), `RecordActions` (two-click delete with optional `deleteDisabledReason`/custom labels, Cancel, primary save) and `useRecordEditor()` (draft row via `NEW_RECORD`, one open row at a time). Use `NumberInput` for amounts — it keeps the typed text so decimals like "12." work. New records open expanded with the first field focused.

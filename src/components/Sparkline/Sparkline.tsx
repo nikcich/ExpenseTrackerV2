@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import styles from "./Sparkline.module.scss";
+import { useIntro } from "@/hooks/useIntro";
 
 export type SparklineProps = {
   data: { label: string; value: number }[];
@@ -47,6 +48,7 @@ export function Sparkline({
   formatValue,
 }: SparklineProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const intro = useIntro();
   const measureRef = useRef<SVGSVGElement>(null);
   const [width, setWidth] = useState(400);
   const [measuredWidths, setMeasuredWidths] = useState<number[]>([]);
@@ -178,7 +180,7 @@ export function Sparkline({
   if (data.length === 0) {
     return (
       <div ref={containerRef} className={className ?? styles.sparkline}>
-        <svg width={width} height={height} className={styles.svg}>
+        <svg width={width} height={height} className={`${styles.svg} ${intro ? styles.intro : ""}`}>
           <text
             x={width / 2}
             y={height / 2}
@@ -208,7 +210,7 @@ export function Sparkline({
           </text>
         ))}
       </svg>
-      <svg width={width} height={height} className={styles.svg}>
+      <svg width={width} height={height} className={`${styles.svg} ${intro ? styles.intro : ""}`}>
         {segmentColors ? (
           data.slice(0, -1).map((_, i) => {
             const c =

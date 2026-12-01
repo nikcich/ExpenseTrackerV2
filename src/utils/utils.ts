@@ -47,9 +47,7 @@ export function makeUseStoreValue<T>(
 
     useEffect(() => {
       const sub: Subscription = subject
-        .pipe(
-          distinctUntilChanged((a, b) => deepEqual(a, b)), // 👈 prevents duplicates
-        )
+        .pipe(distinctUntilChanged()) // the poller already drops updates that did not change anything
         .subscribe(setValueState);
 
       return () => sub.unsubscribe();
@@ -101,14 +99,15 @@ export function createStorePoller<T>(
       next: (val) => {
         if (!val) return;
         if (val.status >= 400 || !val.message) {
-          if (val.status === 404) {
+          if (val.status === 404 && subject.value !== undefined) {
             subject.next(undefined as T);
           }
           console.error(`Polling for "${key}" returned error:`, val?.header);
           return;
         }
 
-        subject.next(val.message);
+        // Compare once here (not once per subscribing component) and only publish real changes.
+        if (!deepEqual(subject.value, val.message)) subject.next(val.message);
       },
       error: (err) => console.error(`Polling for "${key}" failed:`, err),
     });
@@ -179,9 +178,19 @@ export function createDebouncedObservableHook<T>(
   };
 }
 
+const ISO_DATE_TIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})$/;
+
 export const parseDate = (dateStr: string): Date => {
-  const date = parse(dateStr, "yyyy-MM-dd'T'HH:mm:ss", new Date());
-  return date;
+  // The app stores dates as local "YYYY-MM-DDTHH:mm:ss"; read that shape directly because
+  // date-fns `parse` is far slower and this runs for every transaction in several loops.
+  const m = ISO_DATE_TIME.exec(dateStr);
+  if (m) {
+    const [year, month, day, hour, minute, second] = [+m[1], +m[2], +m[3], +m[4], +m[5], +m[6]];
+    const date = new Date(year, month - 1, day, hour, minute, second);
+    // Keep date-fns' behavior for impossible dates (Feb 29 in a common year, month 13, ...).
+    if (date.getMonth() === month - 1 && date.getDate() === day && date.getHours() === hour) return date;
+  }
+  return parse(dateStr, "yyyy-MM-dd'T'HH:mm:ss", new Date());
 };
 
 export function parseLocalDate(iso: string): Date {

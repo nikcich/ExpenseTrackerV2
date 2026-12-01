@@ -3,12 +3,13 @@ import { computeRsuPortfolioValue } from "@/utils/rsu-forecast";
 import { useCallback, useEffect, useMemo, useState, useDeferredValue, memo } from "react";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { SegmentGroup } from "@chakra-ui/react";
-import { SummaryCards, type SummaryKey } from "./SummaryCards";
+import { SummaryCards, type SummaryKey } from "@/components/SummaryPanel/SummaryCards";
 import { HeadsUp } from "./HeadsUp";
 import { Sparkline } from "@/components/Sparkline/Sparkline";
 import { NetSparkline } from "./NetSparkline";
-import { DonutChart } from "./DonutChart";
-import { getLast12Months, getLastNYears, computeMonthData, computeYearData, computeAllData, getMonthExpenses, getYearExpenses, computeYtdFromExpenses, buildComparison, EMPTY_DATA } from "./utils";
+import { DonutChart } from "@/components/DonutChart/DonutChart";
+import { indexExpenses, periodData, periodItems, ytdThrough, buildComparison, EMPTY_DATA, type OverviewMode } from "./utils";
+import { endOfMonth, getLast12Months, getLastNYears } from "@/utils/periods";
 import { useSettingsStore } from "@/store/SettingsStore";
 import { formatCurrency, formatDate, parseLocalDate } from "@/utils/utils";
 import { byGroup, getExpenseKind, tagLabel, INCOME_GROUP, SAVINGS_GROUP } from "@/utils/expense-utils";
@@ -21,7 +22,7 @@ import { Pages } from "@/types/routes";
 import { useNavigate } from "react-router-dom";
 import { GenericPage } from "@/components/GenericPage/GenericPage";
 import { RecordList, RecordRow, RecordSection } from "@/components/RecordList/RecordList";
-import { FiChevronLeft, FiChevronRight } from "react-icons/fi";
+import { FiChevronRight } from "react-icons/fi";
 import { format, subMonths } from "date-fns";
 import { setSelection } from "@/store/SelectionStore";
 import { enableOverlay, Overlay } from "@/store/OverlayStore";
@@ -31,10 +32,7 @@ const YEARS_SHOWN = 5;
 const LAST_INDEX = { MONTHLY: 11, YEARLY: YEARS_SHOWN - 1, ALL: 0 } as const;
 const LARGEST_COUNT = 5;
 import styles from "./Overview.module.scss";
-
-function endOfMonth(target: Date): Date {
-  return new Date(target.getFullYear(), target.getMonth() + 1, 0, 23, 59, 59);
-}
+import { PeriodStepper } from "@/components/PeriodStepper/PeriodStepper";
 
 type NetWorthSummary = {
   rsu: number;
@@ -195,8 +193,6 @@ export function Overview() {
   return <OverviewContent />;
 }
 
-type OverviewMode = "MONTHLY" | "YEARLY" | "ALL";
-
 const computeCategories = (
   expenses: Expense[],
   keyOf: (e: Expense) => string
@@ -244,36 +240,32 @@ function OverviewContent() {
 
   const deferredExpenses = useDeferredValue(filteredExpensesRaw);
 
-  const allPeriodsData = useMemo(() => {
-    if (!deferredExpenses) return periods.map(() => EMPTY_DATA);
-    if (mode === "ALL") return [computeAllData(deferredExpenses)];
-    const fn = mode === "MONTHLY" ? computeMonthData : computeYearData;
-    return periods.map((p) => fn(deferredExpenses, p));
-  }, [deferredExpenses, periods, mode]);
+  const expenseIndex = useMemo(() => indexExpenses(deferredExpenses ?? []), [deferredExpenses]);
+  const allPeriodsData = useMemo(
+    () => (periods.length === 0 ? [EMPTY_DATA] : periodData(expenseIndex, mode, periods)),
+    [expenseIndex, periods, mode],
+  );
 
   const index = mode === "ALL" ? 0 : Math.min(selectedIndex, allPeriodsData.length - 1);
   const current = allPeriodsData[index];
   const comparison = useMemo(
-    () => buildComparison(deferredExpenses ?? [], mode, periods, index),
-    [deferredExpenses, mode, periods, index],
+    () => buildComparison(expenseIndex, mode, periods, index),
+    [expenseIndex, mode, periods, index],
   );
   const prev = comparison.data;
   const ytd = useMemo(() => {
-    if (!deferredExpenses) return { ytdIncome: 0, ytdSpent: 0, ytdNet: 0, ytdSavings: 0 };
-    if (mode === "MONTHLY") return computeYtdFromExpenses(deferredExpenses, periods[index]);
+    if (mode === "MONTHLY") return ytdThrough(expenseIndex, periods[index]);
     const d = allPeriodsData[index];
     return { ytdIncome: d.realIncome, ytdSpent: d.totalSpent, ytdNet: d.net, ytdSavings: d.savings };
-  }, [deferredExpenses, periods, index, mode, allPeriodsData]);
+  }, [expenseIndex, periods, index, mode, allPeriodsData]);
   const sparklineData = useMemo(
     () => (mode === "ALL" ? [] : allPeriodsData.map((d) => d.net)),
     [allPeriodsData, mode]
   );
-  const currentExpenses = useMemo(() => {
-    if (!deferredExpenses) return [];
-    if (mode === "ALL") return deferredExpenses;
-    const fn = mode === "MONTHLY" ? getMonthExpenses : getYearExpenses;
-    return fn(deferredExpenses, periods[index]);
-  }, [deferredExpenses, periods, index, mode]);
+  const currentExpenses = useMemo(
+    () => periodItems(expenseIndex, mode, periods[index]),
+    [expenseIndex, mode, periods, index],
+  );
 
   const noData = currentExpenses.length === 0;
 
@@ -386,25 +378,14 @@ function OverviewContent() {
       actions={
         <div className={styles.headerActions}>
           {mode !== "ALL" && (
-            <div className={styles.stepper}>
-              <button
-                className={styles.stepBtn}
-                onClick={() => setSelectedIndex(Math.max(0, index - 1))}
-                disabled={index === 0}
-                aria-label="Previous period"
-              >
-                <FiChevronLeft />
-              </button>
-              <span className={styles.stepLabel}>{formatPeriodLabel(periods[index])}</span>
-              <button
-                className={styles.stepBtn}
-                onClick={() => setSelectedIndex(Math.min(periods.length - 1, index + 1))}
-                disabled={index === periods.length - 1}
-                aria-label="Next period"
-              >
-                <FiChevronRight />
-              </button>
-            </div>
+            <PeriodStepper
+              label={formatPeriodLabel(periods[index])}
+              onPrev={() => setSelectedIndex(Math.max(0, index - 1))}
+              canPrev={index !== 0}
+              onNext={() => setSelectedIndex(Math.min(periods.length - 1, index + 1))}
+              canNext={index !== periods.length - 1}
+              mobileMinLabelWidth="4.4rem"
+            />
           )}
           <SegmentGroup.Root size={isMobile ? "sm" : "md"} value={mode} onValueChange={(e) => changeMode(e.value as OverviewMode)}>
             <SegmentGroup.Indicator />

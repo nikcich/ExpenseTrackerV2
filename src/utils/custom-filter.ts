@@ -1,3 +1,4 @@
+import { pad2 } from "@/utils/periods";
 import { Expense } from "@/types/types";
 import { getExpenseKind } from "@/utils/expense-utils";
 import { parseLocalDate } from "@/utils/utils";
@@ -336,9 +337,8 @@ export function dateRangeRules(
   ];
 }
 
-const pad = (n: number) => String(n).padStart(2, "0");
 const toIso = (d: Date) =>
-  `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 
 export function periodDateRange(
   mode: string,
