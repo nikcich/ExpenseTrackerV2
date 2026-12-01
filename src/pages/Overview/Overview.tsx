@@ -440,7 +440,6 @@ function OverviewContent() {
           <div className={`${styles.card} ${styles.trendCard}`}>
             <div className={styles.cardHeader}>
               <span className={styles.cardTitle}>Net by {mode === "MONTHLY" ? "month" : "year"}</span>
-              <span className={styles.hint}>Click a {mode === "MONTHLY" ? "month" : "year"} to see it</span>
             </div>
             <NetSparkline
               data={sparklineData}
@@ -471,7 +470,6 @@ function OverviewContent() {
                   previous={previousCategories}
                   onOpen={(name) => handleOpenCategory(name, breakdown === "GROUPS" ? "group" : "tags")}
                 />
-                <span className={styles.hint}>Click a category to see its transactions</span>
               </div>
               <NetWorthCard mode={mode} cutoffDate={cutoffDate} asOf={mode === "ALL" ? "today" : format(cutoffDate, "MMM d, yyyy")} />
             </div>
@@ -479,7 +477,6 @@ function OverviewContent() {
             {largest.length > 0 && (
               <RecordSection
                 title="Largest expenses"
-                description={`The biggest single expenses in ${periodLabel}. Click one to edit it.`}
                 actions={
                   <button className={styles.linkBtn} onClick={openPeriodInTransactions}>
                     See all {currentExpenses.length.toLocaleString()} transactions <FiChevronRight />

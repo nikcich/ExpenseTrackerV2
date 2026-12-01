@@ -1,0 +1,175 @@
+@use "breakpoints" as *;
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  text-align: left;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-color);
+  border-radius: 0.75rem;
+}
+
+.main {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 3fr);
+
+  @include mobile {
+    grid-template-columns: 1fr;
+  }
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.metric {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  min-width: 0;
+  padding: 1.4rem 1.5rem 1.3rem;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: transparent;
+  border: none;
+  border-left: 1px solid var(--border-subtle);
+  cursor: pointer;
+  transition: background 0.15s;
+
+  &:hover {
+    background: var(--bg-elevated);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--accent-primary);
+    outline-offset: -2px;
+  }
+
+  @include mobile {
+    gap: 0.3rem;
+    padding: 0.85rem 0.75rem 0.9rem;
+
+    &:first-child {
+      border-left: none;
+    }
+  }
+}
+
+.hero {
+  border-left: none;
+  gap: 0.5rem;
+  padding: 1.4rem 1.75rem 1.3rem;
+
+  @include mobile {
+    padding: 1.1rem 1rem 1rem;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+}
+
+.label {
+  font-size: 0.7rem;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+
+  @include mobile {
+    font-size: 0.62rem;
+  }
+}
+
+.value {
+  font-size: 1.7rem;
+  font-weight: 650;
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+  font-variant-numeric: tabular-nums;
+  color: var(--fg-default);
+
+  @include mobile {
+    font-size: 1.15rem;
+  }
+}
+
+.heroValue {
+  font-size: 2.9rem;
+  letter-spacing: -0.025em;
+
+  @include mobile {
+    font-size: 2.2rem;
+  }
+}
+
+.pos {
+  color: var(--fg-success);
+}
+
+.neg {
+  color: var(--fg-error);
+}
+
+.neutral {
+  color: var(--fg-warning);
+}
+
+.sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.5rem;
+  min-height: 1.4rem;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.3rem 1.5rem;
+  padding: 0.75rem 1.75rem;
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+  border-top: 1px solid var(--border-subtle);
+
+  strong {
+    font-weight: 600;
+    color: var(--fg-default);
+  }
+
+  @include mobile {
+    padding: 0.7rem 1rem;
+    flex-direction: column;
+  }
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.1rem 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+  border-radius: 999px;
+}
+
+.chipUp {
+  color: var(--fg-success);
+  background: var(--success-muted);
+}
+
+.chipDown {
+  color: var(--fg-error);
+  background: var(--error-muted);
+}
+
+.chipFlat {
+  color: var(--text-secondary);
+  background: var(--bg-elevated);
+}

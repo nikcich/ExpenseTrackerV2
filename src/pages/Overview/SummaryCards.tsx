@@ -1,10 +1,19 @@
-import { memo } from "react";
-import { FiChevronRight } from "react-icons/fi";
+import { memo, type ReactNode } from "react";
 import { Delta } from "./Delta";
 import { formatCurrency } from "@/utils/utils";
-import styles from "./Overview.module.scss";
+import styles from "./SummaryPanel.module.scss";
 
 export type SummaryKey = "income" | "spent" | "net" | "savings";
+
+type Metric = {
+  key: SummaryKey;
+  label: string;
+  value: number;
+  prev: number;
+  goodUp: boolean;
+  tone: string;
+  hint: string;
+};
 
 export const SummaryCards = memo(function SummaryCards({
   realIncome,
@@ -39,86 +48,74 @@ export const SummaryCards = memo(function SummaryCards({
   comparisonLabel: string | null;
   onOpen?: (key: SummaryKey) => void;
 }) {
-  const savingsRate = realIncome > 0 ? (savings / realIncome) * 100 : 0;
+  const savingsRate = realIncome > 0 ? Math.round((savings / realIncome) * 100) : null;
 
-  const cards = [
-    {
-      key: "income" as SummaryKey,
-      label: "Income",
-      value: realIncome,
-      caption: "paychecks, refunds",
-      prev: prevRealIncome,
-      valueClass: styles.valuePos,
-      goodUp: true,
-      ytd: ytdIncome,
-    },
-    {
-      key: "spent" as SummaryKey,
-      label: "Spent",
-      value: totalSpent,
-      caption: "excludes transfers",
-      prev: prevTotalSpent,
-      valueClass: styles.valueNeg,
-      goodUp: false,
-      ytd: ytdSpent,
-    },
-    {
-      key: "net" as SummaryKey,
-      label: "Net",
-      value: net,
-      caption: "income – spend",
-      prev: prevNet,
-      valueClass: net >= 0 ? styles.valuePos : styles.valueNeg,
-      goodUp: true,
-      ytd: ytdNet,
-    },
-    {
-      key: "savings" as SummaryKey,
-      label: "Savings",
-      value: savings,
-      caption: "transfers to savings",
-      prev: prevSavings,
-      valueClass: styles.valueNeutral,
-      goodUp: true,
-      ytd: ytdSavings,
-      rate: `${savingsRate.toFixed(1)}%`,
-    },
+  const hero: Metric = {
+    key: "net",
+    label: "Net",
+    value: net,
+    prev: prevNet,
+    goodUp: true,
+    tone: net >= 0 ? styles.pos : styles.neg,
+    hint: "Income minus spending",
+  };
+  const stats: Metric[] = [
+    { key: "income", label: "Income", value: realIncome, prev: prevRealIncome, goodUp: true, tone: styles.pos, hint: "Paychecks and refunds" },
+    { key: "spent", label: "Spent", value: totalSpent, prev: prevTotalSpent, goodUp: false, tone: styles.neg, hint: "Spending, not counting transfers to savings" },
+    { key: "savings", label: "Saved", value: savings, prev: prevSavings, goodUp: true, tone: styles.neutral, hint: "Transfers to savings" },
   ];
 
+  const render = (m: Metric, className: string, valueClass: string, extra?: ReactNode) => {
+    const body = (
+      <>
+        <span className={styles.label}>{m.label}</span>
+        <span className={`${styles.value} ${valueClass} ${m.tone}`}>{formatCurrency(m.value)}</span>
+        <span className={styles.sub}>
+          {comparisonLabel && <Delta chip current={m.value} previous={m.prev} goodUp={m.goodUp} />}
+          {extra}
+        </span>
+      </>
+    );
+    return onOpen ? (
+      <button
+        key={m.key}
+        className={`${styles.metric} ${className}`}
+        title={m.hint}
+        onClick={() => onOpen(m.key)}
+        aria-label={`${m.label}: ${formatCurrency(m.value)}. ${m.hint}. Show the transactions`}
+      >
+        {body}
+      </button>
+    ) : (
+      <div key={m.key} className={`${styles.metric} ${className}`} title={m.hint}>
+        {body}
+      </div>
+    );
+  };
+
   return (
-    <div className={styles.summaryRow}>
-      {cards.map((c) => {
-        const body = (
-          <>
-            <span className={styles.cardLabel}>{c.label}</span>
-            <span className={`${styles.cardValue} ${c.valueClass}`}>{formatCurrency(c.value)}</span>
-            {comparisonLabel && (
-              <span className={styles.cardComparison}>
-                <Delta current={c.value} previous={c.prev} goodUp={c.goodUp} />
-                <span className={styles.cardComparisonLabel}>{comparisonLabel}</span>
-              </span>
-            )}
-            {c.rate && <span className={styles.cardRate}>{c.rate} savings rate</span>}
-            {showYtd && <span className={styles.cardYtd}>{formatCurrency(c.ytd)} this year</span>}
-            <span className={styles.cardCaption}>{c.caption}</span>
-          </>
-        );
-        return onOpen ? (
-          <button
-            key={c.label}
-            className={`${styles.summaryCard} ${styles.summaryCardButton}`}
-            onClick={() => onOpen(c.key)}
-            aria-label={`${c.label}: ${formatCurrency(c.value)}. Show the transactions`}
-          >
-            {body}
-            <FiChevronRight className={styles.summaryChevron} aria-hidden />
-          </button>
-        ) : (
-          <div key={c.label} className={styles.summaryCard}>
-            {body}
-          </div>
-        );
-      })}
-    </div>
+    <section className={styles.panel} aria-label="Summary">
+      <div className={styles.main}>
+        {render(hero, styles.hero, styles.heroValue, <span>{hero.hint.toLowerCase()}</span>)}
+        <div className={styles.stats}>
+          {stats.map((m) =>
+            render(m, "", "", m.key === "savings" && savingsRate !== null ? <span>{savingsRate}% of income</span> : null),
+          )}
+        </div>
+      </div>
+      {(showYtd || comparisonLabel) && (
+        <div className={styles.footer}>
+          {showYtd ? (
+            <span>
+              Year to date · Income <strong>{formatCurrency(ytdIncome)}</strong> · Spent <strong>{formatCurrency(ytdSpent)}</strong> · Net{" "}
+              <strong>{formatCurrency(ytdNet)}</strong> · Saved <strong>{formatCurrency(ytdSavings)}</strong>
+            </span>
+          ) : (
+            <span />
+          )}
+          {comparisonLabel && <span>Changes are {comparisonLabel}</span>}
+        </div>
+      )}
+    </section>
   );
 });
