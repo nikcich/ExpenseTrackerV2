@@ -27,6 +27,8 @@ import { setSelection } from "@/store/SelectionStore";
 import { enableOverlay, Overlay } from "@/store/OverlayStore";
 
 const NET_WORTH_ROWS = 4;
+const YEARS_SHOWN = 5;
+const LAST_INDEX = { MONTHLY: 11, YEARLY: YEARS_SHOWN - 1, ALL: 0 } as const;
 const LARGEST_COUNT = 5;
 import styles from "./Overview.module.scss";
 
@@ -212,21 +214,23 @@ const computeCategories = (
 
 function OverviewContent() {
   const isMobile = useIsMobile();
-  const [mode, setMode] = useState<OverviewMode>("MONTHLY");
   const [breakdown, setBreakdown] = useState<Breakdown>("GROUPS");
+  const [view, setView] = useState<{ mode: OverviewMode; index: number }>({
+    mode: "MONTHLY",
+    index: LAST_INDEX.MONTHLY,
+  });
+  const { mode } = view;
   const periods = useMemo(() => {
     if (mode === "MONTHLY") return getLast12Months();
-    if (mode === "YEARLY") return getLastNYears(5);
+    if (mode === "YEARLY") return getLastNYears(YEARS_SHOWN);
     return [new Date()];
   }, [mode]);
-  const [selectedIndex, setSelectedIndex] = useState(periods.length - 1);
+  const selectedIndex = view.index;
+  const setSelectedIndex = useCallback((index: number) => setView((v) => ({ ...v, index })), []);
+  const changeMode = useCallback((next: OverviewMode) => setView({ mode: next, index: LAST_INDEX[next] }), []);
   const { value: allExpenses } = useExpensesStore();
   const disabledTags = useSettingsStore("disabledTags");
   const disabledGroups = useSettingsStore("disabledGroups");
-
-  useEffect(() => {
-    setSelectedIndex(periods.length - 1);
-  }, [mode]);
 
   const filteredExpensesRaw = useMemo(() => {
     if (!allExpenses) return [];
@@ -402,7 +406,7 @@ function OverviewContent() {
               </button>
             </div>
           )}
-          <SegmentGroup.Root size={isMobile ? "sm" : "md"} value={mode} onValueChange={(e) => setMode(e.value as OverviewMode)}>
+          <SegmentGroup.Root size={isMobile ? "sm" : "md"} value={mode} onValueChange={(e) => changeMode(e.value as OverviewMode)}>
             <SegmentGroup.Indicator />
             <SegmentGroup.Items
               items={[
