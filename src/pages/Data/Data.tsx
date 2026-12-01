@@ -1,5 +1,5 @@
 import { GenericPage } from "@/components/GenericPage/GenericPage";
-import { useCustomCsvDefinitions, useExpensesStore, useImportHistory } from "@/store/store";
+import { useCategorizeRules, useCustomCsvDefinitions, useExpensesStore, useImportHistory } from "@/store/store";
 import type { DynamicCsvDefinition, PreviewResult } from "@/types/types";
 import { Button, Spinner } from "@chakra-ui/react";
 import { FiCheckCircle, FiChevronRight, FiFileText, FiUpload, FiX } from "react-icons/fi";
@@ -15,6 +15,9 @@ import { RecordList, RecordRow, RecordSection } from "@/components/RecordList/Re
 import { importBackupWithUndo } from "@/utils/backup-import";
 import { setNavFilter } from "@/store/NavFilterStore";
 import { Pages } from "@/types/routes";
+import { runRulesOnStore } from "@/utils/categorize-rules";
+import { enableOverlay, Overlay } from "@/store/OverlayStore";
+import { plural } from "@/utils/text";
 import { CsvFormatEditor, type FormatDraft } from "./CsvFormatEditor";
 import styles from "./Data.module.scss";
 
@@ -60,11 +63,13 @@ const describeFormat = (def: DynamicCsvDefinition) =>
     .filter(Boolean)
     .join(" · ");
 
-type ImportOutcome = { ok: true; added: number | null; skipped: number | null; text: string } | { ok: false; text: string };
+type ImportOutcome =
+  | { ok: true; added: number | null; skipped: number | null; categorized: number; text: string }
+  | { ok: false; text: string };
 
-const parseOutcome = (text: string): ImportOutcome => {
+const parseOutcome = (text: string, categorized: number): ImportOutcome => {
   const m = text.match(/Added (\d+) entries, ignored (\d+) duplicate/);
-  return { ok: true, added: m ? Number(m[1]) : null, skipped: m ? Number(m[2]) : null, text };
+  return { ok: true, added: m ? Number(m[1]) : null, skipped: m ? Number(m[2]) : null, categorized, text };
 };
 
 export function Data() {
@@ -74,6 +79,7 @@ export function Data() {
   const { definitions, addDefinition, updateDefinition, removeDefinition } = useCustomCsvDefinitions();
   const { value: allStoreExpenses } = useExpensesStore();
   const { importHistory, setImportHistory } = useImportHistory();
+  const { rules } = useCategorizeRules();
   const formatsRef = useRef<HTMLDivElement>(null);
 
   const [importFile, setImportFile] = useState<string | null>(null);
@@ -128,15 +134,17 @@ export function Data() {
     if (!importFile || !selectedFormat) return;
     setImporting(true);
     const res = await service.parseCsvFromPath(importFile, selectedFormat, customJson);
-    setImporting(false);
     if (res.status < 400 && res.message) {
       setImportHistory([...(importHistory ?? []), res.message.importDate]);
-      setOutcome(parseOutcome(res.message.message));
+      const categorized = await runRulesOnStore(service, rules);
+      setImporting(false);
+      setOutcome(parseOutcome(res.message.message, categorized.count));
       clearImport();
     } else {
+      setImporting(false);
       setOutcome({ ok: false, text: res.header });
     }
-  }, [importFile, selectedFormat, service, customJson, importHistory, setImportHistory]);
+  }, [importFile, selectedFormat, service, customJson, importHistory, setImportHistory, rules]);
 
   const loadSample = useCallback(
     async (path: string) => {
@@ -280,9 +288,14 @@ export function Data() {
                 {outcome.ok && outcome.added !== null
                   ? `Imported ${outcome.added.toLocaleString()} ${outcome.added === 1 ? "transaction" : "transactions"}${
                       outcome.skipped ? ` · ${outcome.skipped.toLocaleString()} already here` : ""
-                    }`
+                    }${outcome.categorized ? ` · ${plural(outcome.categorized, "categorized", "categorized")} by your rules` : ""}`
                   : outcome.text}
               </span>
+              {outcome.ok && rules.length > 0 && (
+                <button className={styles.linkBtn} onClick={() => enableOverlay(Overlay.AutoCategorizeModal)}>
+                  Rules
+                </button>
+              )}
               {outcome.ok && (
                 <button className={styles.linkBtn} onClick={viewImported}>
                   View in Transactions <FiChevronRight />

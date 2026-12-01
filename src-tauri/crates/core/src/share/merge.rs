@@ -4,7 +4,7 @@ use std::collections::HashSet;
 pub const LOCAL_ONLY_KEYS: [&str; 2] = ["settings", "charts_layout"];
 
 const EXPENSES_KEY: &str = "expenses";
-const MAP_KEYS: [&str; 8] = [
+const MAP_KEYS: [&str; 9] = [
     "stocks",
     "grants",
     "rsu_vests",
@@ -13,6 +13,7 @@ const MAP_KEYS: [&str; 8] = [
     "balance_snapshots",
     "ssdi_pay_periods",
     "budgets",
+    "categorize_rules",
 ];
 const ID_ARRAY_KEYS: [&str; 1] = ["custom_csv_definitions"];
 const STRING_SET_KEYS: [&str; 1] = ["import_history"];

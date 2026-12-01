@@ -49,6 +49,7 @@ export enum KnownStoreKeys {
   SsdiConfig = "ssdi_config",
   ImportHistory = "import_history",
   Budgets = "budgets",
+  CategorizeRules = "categorize_rules",
 }
 
 export type ForecastConfigData = {
@@ -85,6 +86,18 @@ export type BudgetLine = {
 };
 
 export type BudgetMap = Record<string, BudgetLine>;
+
+export type CategorizeRuleField = "tag" | "group";
+
+export type CategorizeRule = {
+  id: string;
+  match: string;
+  field: CategorizeRuleField;
+  value: string;
+  createdAt: string;
+};
+
+export type CategorizeRuleMap = Record<string, CategorizeRule>;
 
 export type Expense = {
   id: string;

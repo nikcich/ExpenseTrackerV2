@@ -225,6 +225,13 @@ export function formatCurrency(n: number): string {
   return n < 0 ? `-${s}` : s;
 }
 
+export function formatPrice(n: number): string {
+  const abs = Math.abs(n);
+  if (abs >= 100 || Number.isInteger(Math.round(abs * 100) / 100)) return formatCurrency(n);
+  const s = abs.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return n < 0 ? `-${s}` : s;
+}
+
 export function formatCompactCurrency(n: number): string {
   const abs = Math.abs(n);
   const sign = n < 0 ? "-" : "";

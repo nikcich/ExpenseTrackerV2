@@ -1,5 +1,5 @@
 import { Expense } from "@/types/types";
-import { getExpenseKind } from "./expense-utils";
+import { getExpenseKind, INCOME_GROUP, SAVINGS_GROUP } from "./expense-utils";
 
 export type AutoCategorizeMode = "tags" | "groups";
 
@@ -44,13 +44,14 @@ export const computeSuggestions = (
   const learned: Learned[] = [];
 
   for (const e of expenses) {
-    if (getExpenseKind(e) !== "expense") continue;
+    const kind = getExpenseKind(e);
+    if (mode === "tags" && kind !== "expense") continue;
     const target =
       mode === "tags"
         ? e.tags.length > 0
           ? e.tags[0]
           : null
-        : e.group ?? null;
+        : (e.group ?? (kind === "income" ? INCOME_GROUP : kind === "savings" ? SAVINGS_GROUP : null));
     if (!target) continue;
     const tokens = tokenize(e.description);
     if (tokens.length === 0) continue;
@@ -74,6 +75,7 @@ export const computeSuggestions = (
     let bestScore = 0;
 
     for (const l of learned) {
+      if (l.target === INCOME_GROUP && e.amount >= 0) continue;
       const score = tokenSimilarity(l.tokens, tokens);
       if (score < 0.5) continue;
       if (score > bestScore) bestScore = score;

@@ -5,8 +5,8 @@ import { Button, SegmentGroup } from "@chakra-ui/react";
 import { useCallback, useMemo, useState } from "react";
 import { format } from "date-fns";
 import { FiChevronRight, FiCornerUpLeft } from "react-icons/fi";
-import { useExpensesStore } from "@/store/store";
-import { Expense, Tag } from "@/types/types";
+import { useCategorizeRules, useExpensesStore } from "@/store/store";
+import { CategorizeRule, Expense, Tag } from "@/types/types";
 import { AutoCategorizeMode, computeSuggestions, normalizeDescription } from "@/utils/auto-categorize";
 import { formatCurrency, parseLocalDate } from "@/utils/utils";
 import { toaster } from "@/components/ui/toaster";
@@ -16,6 +16,15 @@ import { INCOME_GROUP, SAVINGS_GROUP } from "@/utils/expense-utils";
 import { useExpenseTrackerService } from "@/services/ServiceProvider";
 import styles from "./AutoCategorizeModal.module.scss";
 import { plural } from "@/utils/text";
+import { applyRules, ruleMatchFromDescription } from "@/utils/categorize-rules";
+import { RulesPanel } from "./RulesPanel";
+
+type View = AutoCategorizeMode | "rules";
+
+const RESERVED_NOTE: Record<string, string> = {
+  [INCOME_GROUP]: "Will count as income, not spending.",
+  [SAVINGS_GROUP]: "Will count as savings, not spending.",
+};
 
 type Cluster = {
   key: string;
@@ -27,7 +36,7 @@ type Cluster = {
   last: Date;
 };
 
-type LastAction = { originals: Expense[]; label: string };
+type LastAction = { originals: Expense[]; label: string; rulesBefore: CategorizeRule[] | null };
 
 const formatSpan = (first: Date, last: Date) => {
   const a = format(first, "MMM yyyy");
@@ -69,7 +78,10 @@ export const AutoCategorizeModal = () => {
   const allTags = useAllTags();
   const allGroups = useAllGroups();
 
-  const [mode, setMode] = useState<AutoCategorizeMode>("tags");
+  const { rules, saveRules, updateRule, removeRule, restoreRules } = useCategorizeRules();
+  const [view, setView] = useState<View>("tags");
+  const mode: AutoCategorizeMode = view === "groups" ? "groups" : "tags";
+  const [remember, setRemember] = useState(true);
   const [skipped, setSkipped] = useState<Set<string>>(new Set());
   const [choices, setChoices] = useState<Record<string, string>>({});
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -80,17 +92,14 @@ export const AutoCategorizeModal = () => {
 
   // The dialog is always mounted, so only do the (expensive) clustering while it is actually open.
   const clusters = useMemo(
-    () => (open ? buildClusters(allExpenses ?? [], mode).filter((c) => !skipped.has(c.key)) : []),
-    [open, allExpenses, mode, skipped],
+    () => (open && view !== "rules" ? buildClusters(allExpenses ?? [], mode).filter((c) => !skipped.has(c.key)) : []),
+    [open, view, allExpenses, mode, skipped],
   );
 
-  const options = useMemo(
-    () =>
-      mode === "tags"
-        ? [...allTags].sort()
-        : allGroups.filter((g) => g !== INCOME_GROUP && g !== SAVINGS_GROUP),
-    [mode, allTags, allGroups],
-  );
+  const tagOptions = useMemo(() => [...allTags].sort(), [allTags]);
+  const groupOptions = useMemo(() => allGroups.filter((g) => g !== INCOME_GROUP && g !== SAVINGS_GROUP), [allGroups]);
+  const options = mode === "tags" ? tagOptions : groupOptions;
+  const reservedOptions: string[] = mode === "groups" ? [INCOME_GROUP, SAVINGS_GROUP] : [];
 
   const remainingEntries = clusters.reduce((sum, c) => sum + c.items.length, 0);
   const total = remainingEntries + reviewed;
@@ -99,8 +108,8 @@ export const AutoCategorizeModal = () => {
   const isHidden = (target: string) =>
     mode === "tags" ? disabledTags.includes(target) : disabledGroups.includes(target);
 
-  const changeMode = (next: AutoCategorizeMode) => {
-    setMode(next);
+  const changeView = (next: View) => {
+    setView(next);
     setSkipped(new Set());
     setChoices({});
     setExpanded(null);
@@ -124,12 +133,42 @@ export const AutoCategorizeModal = () => {
         toaster.create({ title: "Couldn't update", description: res.header, type: "error" });
         return;
       }
+      if (remember) {
+        saveRules(
+          targets.map(({ cluster, target }) => ({
+            match: ruleMatchFromDescription(cluster.label),
+            field: mode === "tags" ? ("tag" as const) : ("group" as const),
+            value: target,
+          })),
+        );
+      }
       setReviewed((n) => n + originals.length);
       setExpanded(null);
-      setLastAction({ originals, label });
+      setLastAction({ originals, label, rulesBefore: remember ? rules : null });
     },
-    [mode, service],
+    [mode, service, remember, saveRules, rules],
   );
+
+  const runRules = useCallback(async () => {
+    const { updated } = applyRules(allExpenses ?? [], rules);
+    if (updated.length === 0) return;
+    const byId = new Map((allExpenses ?? []).map((e) => [e.id, e]));
+    setBusy(true);
+    const res = await service.updateBulkExpenses(
+      updated.map((e) => e.id),
+      updated,
+    );
+    setBusy(false);
+    if (res.status >= 400) {
+      toaster.create({ title: "Couldn't apply rules", description: res.header, type: "error" });
+      return;
+    }
+    setLastAction({
+      originals: updated.map((e) => byId.get(e.id) as Expense),
+      label: `rules on ${plural(updated.length, "transaction", "transactions")}`,
+      rulesBefore: null,
+    });
+  }, [allExpenses, rules, service]);
 
   const skip = (c: Cluster) => {
     setSkipped((prev) => new Set(prev).add(c.key));
@@ -149,6 +188,7 @@ export const AutoCategorizeModal = () => {
       toaster.create({ title: "Couldn't undo", description: res.header, type: "error" });
       return;
     }
+    if (lastAction.rulesBefore) restoreRules(lastAction.rulesBefore);
     setReviewed((n) => Math.max(0, n - lastAction.originals.length));
     setLastAction(null);
   };
@@ -160,18 +200,23 @@ export const AutoCategorizeModal = () => {
       <div className={styles.root}>
         <ModalHeader
           title="Auto-categorize"
-          description={`Finds uncategorized expenses whose description matches ones you've already ${
-            mode === "tags" ? "tagged" : "grouped"
-          }. Entries with the same description are grouped, so one click handles all of them.`}
+          description={
+            view === "rules"
+              ? "Saved rules categorize new transactions for you when you import them."
+              : `Finds uncategorized entries whose description matches ones you've already ${
+                  mode === "tags" ? "tagged" : "grouped"
+                }. Entries with the same description are grouped, so one click handles all of them.`
+          }
         />
 
         <div className={styles.toolbar}>
-          <SegmentGroup.Root size="sm" value={mode} onValueChange={(e) => changeMode(e.value as AutoCategorizeMode)}>
+          <SegmentGroup.Root size="sm" value={view} onValueChange={(e) => changeView(e.value as View)}>
             <SegmentGroup.Indicator />
             <SegmentGroup.Items
               items={[
                 { value: "tags", label: "Tags" },
                 { value: "groups", label: "Groups" },
+                { value: "rules", label: rules.length > 0 ? `Rules (${rules.length})` : "Rules" },
               ]}
             />
           </SegmentGroup.Root>
@@ -184,13 +229,24 @@ export const AutoCategorizeModal = () => {
           </span>
         </div>
 
-        {total > 0 && (
+        {view !== "rules" && total > 0 && (
           <div className={styles.progress} aria-hidden>
             <span className={styles.progressFill} style={{ width: `${(reviewed / total) * 100}%` }} />
           </div>
         )}
 
-        {clusters.length === 0 ? (
+        {view === "rules" ? (
+          <RulesPanel
+            rules={rules}
+            expenses={allExpenses ?? []}
+            tagOptions={tagOptions}
+            groupOptions={groupOptions}
+            busy={busy}
+            onSave={(rule) => ("id" in rule ? updateRule(rule) : saveRules([rule]))}
+            onRemove={removeRule}
+            onRunNow={runRules}
+          />
+        ) : clusters.length === 0 ? (
           <div className={styles.empty}>
             <span className={styles.emptyTitle}>{reviewed > 0 ? "All done" : "Nothing to suggest"}</span>
             <span className={styles.emptyText}>
@@ -230,13 +286,25 @@ export const AutoCategorizeModal = () => {
                       onChange={(e) => setChoices((prev) => ({ ...prev, [c.key]: e.target.value }))}
                       aria-label={`${mode === "tags" ? "Tag" : "Group"} for ${c.label}`}
                     >
-                      {!options.includes(target) && <option value={target}>{target}</option>}
+                      {!options.includes(target) && !reservedOptions.includes(target) && (
+                        <option value={target}>{target}</option>
+                      )}
                       {options.map((o) => (
                         <option key={o} value={o}>
                           {o}
                           {o === c.suggested ? " (suggested)" : ""}
                         </option>
                       ))}
+                      {reservedOptions.length > 0 && (
+                        <optgroup label="Classify as">
+                          {reservedOptions.map((o) => (
+                            <option key={o} value={o}>
+                              {o}
+                              {o === c.suggested ? " (suggested)" : ""}
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
                     </select>
                     <button className={styles.skipBtn} onClick={() => skip(c)} disabled={busy}>
                       Skip
@@ -249,6 +317,9 @@ export const AutoCategorizeModal = () => {
                       {c.items.length > 1 ? `Apply to ${c.items.length}` : "Apply"}
                     </button>
                   </div>
+                  {mode === "groups" && RESERVED_NOTE[target] && (
+                    <span className={styles.reservedNote}>{RESERVED_NOTE[target]}</span>
+                  )}
                   {hidden && (
                     <span className={styles.hiddenNote}>
                       {target} is hidden in Settings, so these wouldn't show up anywhere. Pick another{" "}
@@ -276,6 +347,12 @@ export const AutoCategorizeModal = () => {
 
         <div className={styles.footer}>
           <div className={styles.footerLeft}>
+            {view !== "rules" && (
+              <label className={styles.remember}>
+                <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
+                Remember as rules for future imports
+              </label>
+            )}
             {lastAction && (
               <button className={styles.undoBtn} onClick={undo} disabled={busy}>
                 <FiCornerUpLeft /> Undo “{lastAction.label}”
@@ -286,7 +363,7 @@ export const AutoCategorizeModal = () => {
             <Button variant="ghost" onClick={closeAllOverlays}>
               Done
             </Button>
-            {applicable.length > 1 && (
+            {view !== "rules" && applicable.length > 1 && (
               <Button
                 colorPalette="blue"
                 disabled={busy}

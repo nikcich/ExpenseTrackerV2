@@ -8,6 +8,7 @@ import {
   LuLayers,
   LuLayoutDashboard,
   LuReceiptText,
+  LuRepeat,
   LuTrendingUp,
   LuTriangleAlert,
   LuWallet,
@@ -45,6 +46,7 @@ export const NAV_SECTIONS: NavSection[] = [
     items: [
       { page: Pages.Charts, label: "Charts", icon: LuChartColumn },
       { page: Pages.Groups, label: "Groups", icon: LuLayers },
+      { page: Pages.Recurring, label: "Recurring", icon: LuRepeat },
       { page: Pages.Anomalies, label: "Anomalies", icon: LuTriangleAlert },
     ],
   },

@@ -1,6 +1,8 @@
 import {
   BalanceSnapshotsMap,
   BudgetMap,
+  CategorizeRule,
+  CategorizeRuleMap,
   ExpenseTag,
   ForecastConfigData,
   GrantMap,
@@ -356,6 +358,28 @@ const generateRealisticExpenses = (from: Date, to: Date): StoreExpenseMap => {
       );
     }
 
+    const monthsLeft = Math.round((to.getTime() - current.getTime()) / (30.44 * 24 * 3600 * 1000));
+    const isRecent = monthsLeft <= 1;
+    const subscription = (day: number, amount: number, tag: Tag, description: string) => {
+      const date = new Date(year, month, Math.min(day, daysInMonth));
+      if (date > to) return;
+      if (isRecent && description === "Spotify Premium") addExpense(map, date, amount, [], "SPOTIFY PREMIUM");
+      else addExpense(map, date, amount, [tag], description, GROUP_DISCRETIONARY);
+    };
+    subscription(14, monthsLeft <= 2 ? 17.99 : 15.49, ExpenseTag.Entertainment, "Netflix.com");
+    subscription(3, 11.99, ExpenseTag.Entertainment, "Spotify Premium");
+    subscription(17, 24.99, ExpenseTag.Health_Med, "Planet Fitness");
+    subscription(26, 2.99, ExpenseTag.Misc, "iCloud+ Storage");
+    if (monthsLeft >= 5) subscription(9, 7.99, ExpenseTag.Entertainment, "Hulu");
+
+    if (monthIndex % 3 === 1) {
+      const date = new Date(year, month, 20);
+      if (date <= to) {
+        if (monthsLeft <= 3) addExpense(map, date, -850, [], "ACME DESIGN CO PAYMENT");
+        else addExpense(map, date, -850, ["Freelance"], "Acme Design Co Payment", INCOME_GROUP);
+      }
+    }
+
     // Savings transfer — last day
     addExpense(
       map,
@@ -594,7 +618,7 @@ const generateMockSsdiPayPeriods = (expenses: StoreExpenseMap): Record<string, {
 const generateMockBudgets = (): BudgetMap => {
   const lines: { kind: "tag" | "group"; name: string; monthly: number }[] = [
     { kind: "group", name: GROUP_ESSENTIALS, monthly: 3800 },
-    { kind: "group", name: GROUP_DISCRETIONARY, monthly: 250 },
+    { kind: "group", name: GROUP_DISCRETIONARY, monthly: 320 },
     { kind: "group", name: GROUP_IRREGULAR, monthly: 300 },
     { kind: "tag", name: ExpenseTag.Food, monthly: 650 },
     { kind: "tag", name: ExpenseTag.Utilities, monthly: 300 },
@@ -607,6 +631,22 @@ const generateMockBudgets = (): BudgetMap => {
     lines.map((line) => {
       const id = uuidv4();
       return [id, { ...line, id }];
+    }),
+  );
+};
+
+const generateMockCategorizeRules = (): CategorizeRuleMap => {
+  const rules: Omit<CategorizeRule, "id" | "createdAt">[] = [
+    { match: "netflix com", field: "tag", value: ExpenseTag.Entertainment },
+    { match: "netflix com", field: "group", value: GROUP_DISCRETIONARY },
+    { match: "salary", field: "group", value: INCOME_GROUP },
+    { match: "rent", field: "tag", value: ExpenseTag.Rent_Mortgage },
+  ];
+  const createdAt = new Date().toISOString();
+  return Object.fromEntries(
+    rules.map((rule) => {
+      const id = uuidv4();
+      return [id, { ...rule, id, createdAt }];
     }),
   );
 };
@@ -688,6 +728,7 @@ export const createMockData = (): MockDataMap => {
     [KnownStoreKeys.SsdiConfig]: ssdiConfig,
     [KnownStoreKeys.ImportHistory]: importHistory,
     [KnownStoreKeys.Budgets]: generateMockBudgets(),
+    [KnownStoreKeys.CategorizeRules]: generateMockCategorizeRules(),
   };
 };
 
