@@ -7,7 +7,7 @@ import { DonutChart } from "@/components/DonutChart/DonutChart";
 import { Expense } from "@/types/types";
 import { byGroup, getExpenseKind, ExpenseKind, tagLabel } from "@/utils/expense-utils";
 import { FiInbox } from "react-icons/fi";
-import { format } from "date-fns";
+import { differenceInCalendarDays, format } from "date-fns";
 import { SummaryCards } from "@/components/SummaryPanel/SummaryCards";
 import { SummaryPanel, type PanelMetric } from "@/components/SummaryPanel/SummaryPanel";
 import { RecordList, RecordRow, RecordSection } from "@/components/RecordList/RecordList";
@@ -152,7 +152,7 @@ export function InsightsView({
   );
   const groupCategories = useMemo(() => categorize(filteredItems, byGroup), [filteredItems]);
   const categories =
-    breakdown === "GROUPS" ? groupCategories : tagCategories;
+    breakdown === "GROUPS" && variant !== "group" ? groupCategories : tagCategories;
 
   const changeBreakdown = useCallback((next: Breakdown) => {
     setBreakdown(next);
@@ -163,11 +163,7 @@ export function InsightsView({
     const sorted = [...filteredItems].sort((a, b) => a.date.localeCompare(b.date));
     const startIso = sorted[0].date;
     const endIso = sorted[sorted.length - 1].date;
-    const spanDays =
-      Math.floor(
-        (parseLocalDate(endIso).getTime() - parseLocalDate(startIso).getTime()) /
-          86_400_000
-      ) + 1;
+    const spanDays = differenceInCalendarDays(parseLocalDate(endIso), parseLocalDate(startIso)) + 1;
     const biggestExpense = filteredItems
       .filter((e) => !isIncomeItem(e) && !isSavingsItem(e))
       .reduce<Expense | null>(
@@ -240,7 +236,7 @@ export function InsightsView({
             {filteredItems.length.toLocaleString()} {filteredItems.length === 1 ? "transaction" : "transactions"} ·{" "}
             {format(parseLocalDate(meta.startIso), "MMM d, yyyy")}
             {meta.spanDays > 1 ? ` – ${format(parseLocalDate(meta.endIso), "MMM d, yyyy")} · ${meta.spanDays} days` : ""}
-            {stats.spent > 0 ? ` · ${formatCurrency(meta.avgPerDay)}/day spent` : ""}
+            {stats.spent > 0 && variant !== "group" ? ` · ${formatCurrency(meta.avgPerDay)}/day spent` : ""}
           </span>
         )}
         {distinctMonths.length > 1 && (
@@ -320,7 +316,7 @@ export function InsightsView({
             <div className={styles.card}>
               <div className={styles.cardHeader}>
                 <span className={styles.cardTitle}>Spending by category</span>
-                <BreakdownToggle value={breakdown} onChange={changeBreakdown} />
+                {variant !== "group" && <BreakdownToggle value={breakdown} onChange={changeBreakdown} />}
               </div>
               <DonutChart categories={categories} totalSpent={stats.spent} />
             </div>

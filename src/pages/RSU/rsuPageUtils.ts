@@ -57,18 +57,23 @@ export function computeUnvestedSummary(
   vests: RsuVest[],
   stocks: Stock[]
 ): ShareValueSummary {
+  const stockMap = new Map(stocks.map((s) => [s.id, s]));
+  const vestedByGrant = new Map<string, number>();
+  for (const v of vests) {
+    vestedByGrant.set(v.grantId, (vestedByGrant.get(v.grantId) ?? 0) + v.shares);
+  }
+
   let shares = 0;
   let currentValue = 0;
   let grantValue = 0;
 
   for (const g of grants) {
-    if (!g.vestingSchedule) continue;
-    const future = computeForecast(g, vests, stocks).filter((f) => !f.isPast);
-    const futureShares = future.reduce((s, f) => s + f.shares, 0);
-    const futureValue = future.reduce((s, f) => s + f.projectedValue, 0);
-    shares += futureShares;
-    currentValue += futureValue;
-    grantValue += futureShares * g.grantPrice;
+    const remaining = Math.max(0, g.totalShares - (vestedByGrant.get(g.id) ?? 0));
+    if (remaining === 0) continue;
+    const price = stockMap.get(g.stockId)?.currentPrice ?? g.grantPrice;
+    shares += remaining;
+    currentValue += remaining * price;
+    grantValue += remaining * g.grantPrice;
   }
 
   const delta = currentValue - grantValue;
@@ -333,11 +338,13 @@ export function buildTotalValueRows(
   const priceFor = (stockId: string, fallback = 0) =>
     forecastPrices.get(stockId) ?? stockMap.get(stockId)?.currentPrice ?? fallback;
 
+  const vestedByGrant = new Map<string, number>();
+  for (const v of vests) {
+    vestedByGrant.set(v.grantId, (vestedByGrant.get(v.grantId) ?? 0) + v.shares);
+  }
   const futureSharesByGrant = new Map<string, number>();
   for (const g of grants) {
-    if (!g.vestingSchedule) continue;
-    const future = computeForecast(g, vests, stocks).filter((f) => !f.isPast);
-    futureSharesByGrant.set(g.id, future.reduce((s, f) => s + f.shares, 0));
+    futureSharesByGrant.set(g.id, Math.max(0, g.totalShares - (vestedByGrant.get(g.id) ?? 0)));
   }
 
   const netSettledByGrant = new Map<string, number>();

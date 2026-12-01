@@ -1,7 +1,8 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { Button } from "@chakra-ui/react";
-import { FiChevronLeft, FiEdit3, FiFolder, FiList, FiTrash2 } from "react-icons/fi";
+import { Button, Menu } from "@chakra-ui/react";
+import { BsThreeDotsVertical } from "react-icons/bs";
+import { FiChevronLeft, FiChevronRight, FiEdit3, FiFolder, FiList, FiTrash2 } from "react-icons/fi";
 import { differenceInCalendarDays, format } from "date-fns";
 import { GenericPage } from "@/components/GenericPage/GenericPage";
 import { InsightsView } from "@/components/InsightsView/InsightsView";
@@ -14,6 +15,8 @@ import { Pages } from "@/types/routes";
 import { categoryRule } from "@/utils/custom-filter";
 import { getExpenseKind, INCOME_GROUP, SAVINGS_GROUP } from "@/utils/expense-utils";
 import { formatCurrency, parseLocalDate } from "@/utils/utils";
+import { colorForName } from "@/utils/colors";
+import { RecordList, RecordRow, RecordSection } from "@/components/RecordList/RecordList";
 import { useExpenseTrackerService } from "@/services/ServiceProvider";
 import styles from "./Groups.module.scss";
 import { plural } from "@/utils/text";
@@ -21,16 +24,7 @@ import { plural } from "@/utils/text";
 const RESERVED: string[] = [INCOME_GROUP, SAVINGS_GROUP];
 const TOP_TAGS = 3;
 
-type TagShare = { name: string; pct: number };
-
-type GroupSummary = {
-  name: string;
-  items: Expense[];
-  total: number;
-  start: Date;
-  end: Date;
-  topTags: TagShare[];
-};
+type TagShare = { name: string; share: number };
 
 const topTagShares = (items: Expense[]): TagShare[] => {
   const byTag = new Map<string, number>();
@@ -45,7 +39,16 @@ const topTagShares = (items: Expense[]): TagShare[] => {
   return [...byTag.entries()]
     .sort((a, b) => b[1] - a[1])
     .slice(0, TOP_TAGS)
-    .map(([name, amount]) => ({ name, pct: Math.round((amount / total) * 100) }));
+    .map(([name, amount]) => ({ name, share: amount / total }));
+};
+
+type GroupSummary = {
+  name: string;
+  items: Expense[];
+  total: number;
+  start: Date;
+  end: Date;
+  topTags: TagShare[];
 };
 
 function summarizeGroups(allExpenses: Expense[]): GroupSummary[] {
@@ -80,48 +83,60 @@ const formatDates = (start: Date, end: Date): string => {
   return `${format(start, "MMM d, yyyy")} – ${format(end, "MMM d, yyyy")}`;
 };
 
+const SHORT_SPAN_DAYS = 31;
+
 const describeSpan = (g: GroupSummary): string => {
   const days = differenceInCalendarDays(g.end, g.start) + 1;
-  return [formatDates(g.start, g.end), days > 1 ? plural(days, "day", "days") : null, plural(g.items.length, "item", "items")]
+  return [
+    formatDates(g.start, g.end),
+    days > 1 && days <= SHORT_SPAN_DAYS ? plural(days, "day", "days") : null,
+    plural(g.items.length, "transaction", "transactions"),
+  ]
     .filter(Boolean)
     .join(" · ");
 };
 
+const openGroupPath = (name: string) => `${Pages.Groups}/${encodeURIComponent(name)}`;
+
+const ShareBar = ({ tags }: { tags: TagShare[] }) => {
+  const rest = Math.max(0, 1 - tags.reduce((s, t) => s + t.share, 0));
+  return (
+    <div className={styles.shares}>
+      <div className={styles.shareBar} aria-hidden>
+        {tags.map((t) => (
+          <span key={t.name} style={{ flexGrow: t.share, background: colorForName(t.name) }} />
+        ))}
+        {rest > 0.005 && <span className={styles.shareRest} style={{ flexGrow: rest }} />}
+      </div>
+      <div className={styles.shareLegend}>
+        {tags.map((t) => (
+          <span key={t.name} className={styles.shareItem}>
+            <span className={styles.shareDot} style={{ background: colorForName(t.name) }} />
+            {t.name}
+            <span className={styles.sharePct}>{Math.round(t.share * 100)}%</span>
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+};
+
 const GroupCard = ({ group }: { group: GroupSummary }) => {
   const navigate = useNavigate();
-  const reserved = group.name === INCOME_GROUP || group.name === SAVINGS_GROUP;
-  const reimbursed = group.total < 0 && !reserved;
-  const valueClass =
-    group.name === INCOME_GROUP
-      ? styles.valuePos
-      : group.name === SAVINGS_GROUP
-        ? styles.valueNeutral
-        : reimbursed
-          ? styles.valuePos
-          : "";
+  const reimbursed = group.total < 0;
 
   return (
-    <button
-      className={styles.groupCard}
-      onClick={() => navigate(`${Pages.Groups}/${encodeURIComponent(group.name)}`)}
-    >
-      <div className={styles.cardTop}>
+    <button className={styles.groupCard} onClick={() => navigate(openGroupPath(group.name))}>
+      <span className={styles.cardTop}>
         <span className={styles.groupName}>{group.name}</span>
-        <span className={`${styles.groupTotal} ${valueClass}`}>{formatCurrency(Math.abs(group.total))}</span>
-      </div>
-      <span className={styles.groupMeta}>
-        {describeSpan(group)}
-        {reimbursed && " · net reimbursement"}
+        <FiChevronRight className={styles.cardChevron} aria-hidden />
       </span>
-      {group.topTags.length > 0 && (
-        <div className={styles.tagShares}>
-          {group.topTags.map((t) => (
-            <span key={t.name} className={styles.tagShare}>
-              {t.name} <span className={styles.tagPct}>{t.pct}%</span>
-            </span>
-          ))}
-        </div>
-      )}
+      <span className={`${styles.groupTotal} ${reimbursed ? styles.valuePos : ""}`}>
+        {formatCurrency(Math.abs(group.total))}
+        {reimbursed && <span className={styles.totalNote}>net reimbursed</span>}
+      </span>
+      <span className={styles.groupMeta}>{describeSpan(group)}</span>
+      {group.topTags.length > 0 && <ShareBar tags={group.topTags} />}
     </button>
   );
 };
@@ -148,6 +163,7 @@ function GroupsList() {
       title="Groups"
       hasRange={false}
       needsData={false}
+      actionsInline
       actions={
         <Button size="sm" variant="ghost" onClick={() => navigate(Pages.TableView)}>
           <FiList /> Assign in Transactions
@@ -169,29 +185,35 @@ function GroupsList() {
             />
           </div>
         ) : (
-          <section className={styles.section}>
-            <div className={styles.groupGrid}>
-              {userGroups.map((g) => (
-                <GroupCard key={g.name} group={g} />
-              ))}
-            </div>
-          </section>
+          <div className={styles.groupGrid}>
+            {userGroups.map((g) => (
+              <GroupCard key={g.name} group={g} />
+            ))}
+          </div>
         )}
 
         {reservedGroups.length > 0 && (
-          <section className={styles.section}>
-            <div className={styles.sectionHeader}>
-              <span className={styles.sectionTitle}>Income & savings</span>
-              <span className={styles.sectionHint}>
-                Entries in these groups count as income or savings instead of spending.
-              </span>
-            </div>
-            <div className={styles.groupGrid}>
+          <RecordSection
+            title="Income & savings"
+            description="Entries in these groups count as income or savings instead of spending."
+          >
+            <RecordList>
               {reservedGroups.map((g) => (
-                <GroupCard key={g.name} group={g} />
+                <RecordRow
+                  key={g.name}
+                  title={g.name}
+                  summary={describeSpan(g)}
+                  trailing={
+                    <span className={g.name === INCOME_GROUP ? styles.valuePos : styles.valueNeutral}>
+                      {formatCurrency(Math.abs(g.total))}
+                    </span>
+                  }
+                  expanded={false}
+                  onToggle={() => navigate(openGroupPath(g.name))}
+                />
               ))}
-            </div>
-          </section>
+            </RecordList>
+          </RecordSection>
         )}
       </div>
     </GenericPage>
@@ -207,6 +229,13 @@ function GroupDetail({ groupName }: { groupName: string }) {
   const [renaming, setRenaming] = useState(false);
   const [renameValue, setRenameValue] = useState(groupName);
   const [working, setWorking] = useState(false);
+  const renameInput = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!renaming) return;
+    const id = window.setTimeout(() => renameInput.current?.select(), 60);
+    return () => window.clearTimeout(id);
+  }, [renaming]);
 
   const items = useMemo(() => (allExpenses ?? []).filter((e) => e.group === groupName), [allExpenses, groupName]);
 
@@ -280,31 +309,39 @@ function GroupDetail({ groupName }: { groupName: string }) {
         </button>
       }
       actions={
-        <div className={styles.actions}>
-          {items.length > 0 && (
+        items.length > 0 ? (
+          <div className={styles.actions}>
             <Button size="sm" variant="ghost" onClick={showInTransactions}>
               <FiList /> Show in Transactions
             </Button>
-          )}
-          {!isReserved && items.length > 0 && (
-            <>
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={working}
-                onClick={() => {
-                  setRenameValue(groupName);
-                  setRenaming(true);
-                }}
-              >
-                <FiEdit3 /> Rename
-              </Button>
-              <Button size="sm" variant="ghost" colorPalette="red" disabled={working} onClick={handleRemove}>
-                <FiTrash2 /> Remove group
-              </Button>
-            </>
-          )}
-        </div>
+            {!isReserved && (
+              <Menu.Root>
+                <Menu.Trigger asChild>
+                  <Button size="sm" variant="ghost" aria-label="More actions" disabled={working}>
+                    <BsThreeDotsVertical />
+                  </Button>
+                </Menu.Trigger>
+                <Menu.Positioner>
+                  <Menu.Content minW="11rem">
+                    <Menu.Item
+                      value="rename"
+                      onClick={() => {
+                        setRenameValue(groupName);
+                        setRenaming(true);
+                      }}
+                    >
+                      <FiEdit3 /> Rename…
+                    </Menu.Item>
+                    <Menu.Separator />
+                    <Menu.Item value="remove" color="fg.error" onClick={handleRemove}>
+                      <FiTrash2 /> Remove group
+                    </Menu.Item>
+                  </Menu.Content>
+                </Menu.Positioner>
+              </Menu.Root>
+            )}
+          </div>
+        ) : undefined
       }
     >
       <div className={styles.page}>
@@ -320,8 +357,8 @@ function GroupDetail({ groupName }: { groupName: string }) {
             <input
               id="rename-group-input"
               className={styles.fieldInput}
+              ref={renameInput}
               value={renameValue}
-              autoFocus
               onChange={(e) => setRenameValue(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === "Enter") handleRename();

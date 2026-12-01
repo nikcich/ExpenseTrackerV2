@@ -1,4 +1,3 @@
-import { addMonths } from "date-fns";
 import type { Grant, RsuSettlement, RsuVest, Stock, VestingFrequency } from "@/types/types";
 
 export type ForecastVest = {
@@ -14,6 +13,22 @@ const FREQUENCY_MONTHS: Record<VestingFrequency, number> = {
   "semi-annual": 6,
   annual: 12,
 };
+
+function addMonthsIso(iso: string, months: number): string {
+  const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
+  const first = new Date(Date.UTC(y, m - 1 + months, 1));
+  const lastDay = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
+  first.setUTCDate(Math.min(d, lastDay));
+  return first.toISOString().slice(0, 10);
+}
+
+function todayIso(): string {
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
 
 export function computeForecast(
   grant: Grant,
@@ -37,47 +52,66 @@ export function computeForecast(
       ? distribution.map((d) => d / distributionSum)
       : Array(distribution.length).fill(1 / distribution.length);
 
-  const vestsForGrant = vests.filter((v) => v.grantId === grant.id);
-  const vestByDate = new Map<string, RsuVest>();
-  for (const v of vestsForGrant) {
-    vestByDate.set(v.vestDate, v);
-  }
+  const recorded = vests
+    .filter((v) => v.grantId === grant.id)
+    .sort((a, b) => a.vestDate.localeCompare(b.vestDate));
+  const recordedShares = recorded.reduce((s, v) => s + v.shares, 0);
+  const remaining = Math.max(0, grant.totalShares - recordedShares);
 
-  const now = new Date();
-  const forecastVests: ForecastVest[] = [];
+  const eventWeights = Array.from({ length: totalEvents }, (_, i) =>
+    normalizedDist[Math.min(Math.floor(i / eventsPerYear), normalizedDist.length - 1)] / eventsPerYear,
+  );
 
-  for (let eventIdx = 0; eventIdx < totalEvents; eventIdx++) {
-    const vestDate = addMonths(
-      new Date(schedule.startDate),
-      eventIdx * intervalMonths,
-    );
-
-    const dateStr = vestDate.toISOString().split("T")[0];
-    const actualVest = vestByDate.get(dateStr);
-
-    if (actualVest) {
-      forecastVests.push({
-        date: dateStr,
-        shares: actualVest.shares,
-        projectedValue:
-          Math.round(actualVest.shares * currentPrice * 100) / 100,
-        isPast: true,
-      });
-    } else {
-      const yearIdx = Math.floor(eventIdx / eventsPerYear);
-      const yearPct =
-        normalizedDist[Math.min(yearIdx, normalizedDist.length - 1)];
-      const sharesPerEvent = (grant.totalShares * yearPct) / eventsPerYear;
-      const isPast = vestDate < now;
-
-      forecastVests.push({
-        date: dateStr,
-        shares: Math.round(sharesPerEvent * 100) / 100,
-        projectedValue:
-          Math.round(sharesPerEvent * currentPrice * 100) / 100,
-        isPast,
+  const upcoming: { date: string; weight: number }[] = [];
+  const lastRecorded = recorded[recorded.length - 1];
+  if (lastRecorded) {
+    let covered = 0;
+    let cumulative = 0;
+    let bestGap = recordedShares;
+    for (let i = 0; i < totalEvents; i++) {
+      cumulative += eventWeights[i] * grant.totalShares;
+      const gap = Math.abs(cumulative - recordedShares);
+      if (gap < bestGap) {
+        bestGap = gap;
+        covered = i + 1;
+      }
+    }
+    for (let i = covered; i < totalEvents; i++) {
+      upcoming.push({
+        date: addMonthsIso(lastRecorded.vestDate, (i - covered + 1) * intervalMonths),
+        weight: eventWeights[i],
       });
     }
+  } else {
+    const today = todayIso();
+    for (let i = 0; i < totalEvents; i++) {
+      const date = addMonthsIso(schedule.startDate, i * intervalMonths);
+      if (date >= today) upcoming.push({ date, weight: eventWeights[i] });
+    }
+  }
+
+  const forecastVests: ForecastVest[] = recorded.map((v) => ({
+    date: v.vestDate,
+    shares: v.shares,
+    projectedValue: round2(v.shares * currentPrice),
+    isPast: true,
+  }));
+
+  const weightSum = upcoming.reduce((s, u) => s + u.weight, 0);
+  if (remaining > 0 && upcoming.length > 0) {
+    let allocated = 0;
+    upcoming.forEach((u, i) => {
+      const isLast = i === upcoming.length - 1;
+      const share = weightSum > 0 ? u.weight / weightSum : 1 / upcoming.length;
+      const shares = isLast ? round2(remaining - allocated) : round2(remaining * share);
+      allocated += shares;
+      forecastVests.push({
+        date: u.date,
+        shares,
+        projectedValue: round2(shares * currentPrice),
+        isPast: false,
+      });
+    });
   }
 
   return forecastVests;
