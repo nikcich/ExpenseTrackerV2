@@ -78,7 +78,7 @@ const NetWorthCard = memo(function NetWorthCard({ cutoffDate, asOf }: { cutoffDa
           Accounts <FiChevronRight />
         </button>
       </div>
-      <span className={`${styles.netWorthValue} ${summary.net < 0 ? styles.valueNeg : ""}`}>
+      <span className={`${styles.netWorthValue} ${summary.net < 0 ? styles.valueNeg : styles.valuePos}`}>
         {formatCurrency(summary.net)}
       </span>
       <span className={styles.cardCaption}>

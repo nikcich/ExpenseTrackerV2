@@ -170,7 +170,7 @@ export function Accounts() {
           <div className={styles.summaryRow}>
             <div className={styles.summaryCard}>
               <span className={styles.summaryCardTitle}>Net worth</span>
-              <span className={`${styles.netWorthValue} ${totals.net < 0 ? styles.debtColor : ""}`}>
+              <span className={`${styles.netWorthValue} ${totals.net < 0 ? styles.debtColor : styles.positiveColor}`}>
                 {formatCurrency(totals.net)}
               </span>
               <span className={styles.summaryCaption}>
@@ -179,7 +179,9 @@ export function Accounts() {
             </div>
             <div className={styles.summaryCard}>
               <span className={styles.summaryCardTitle}>Assets</span>
-              <span className={styles.summaryValue}>{formatCurrency(totals.assets)}</span>
+              <span className={`${styles.summaryValue} ${totals.assets > 0 ? styles.positiveColor : ""}`}>
+                {formatCurrency(totals.assets)}
+              </span>
               <span className={styles.summaryCaption}>
                 {plural(assetCount, "account", "accounts")}
                 {rsuValue > 0 ? ` · includes ${formatCurrency(rsuValue)} in RSUs` : ""}
@@ -264,14 +266,27 @@ export function Accounts() {
               const isDebt = accountType(history) === "debt";
               const delta = computeAccountDelta(latest, history.snapshots[1]);
               const isOpen = expanded === history.name;
-              const deltaText = delta
-                ? `${delta.isUp ? "↑" : "↓"} ${Math.round(Math.abs(delta.pct))}% since previous`
-                : null;
+              const deltaPct = delta ? Math.round(Math.abs(delta.pct)) : 0;
+              const deltaIsGood = delta ? (isDebt ? !delta.isUp : delta.isUp) : false;
+              const deltaNode = delta ? (
+                deltaPct === 0 ? (
+                  <>0% since previous</>
+                ) : (
+                  <span className={deltaIsGood ? styles.deltaUp : styles.deltaDown}>
+                    {delta.isUp ? "↑" : "↓"} {deltaPct}% since previous
+                  </span>
+                )
+              ) : null;
               return (
                 <RecordRow
                   key={history.name}
                   title={history.name}
-                  summary={[isDebt ? "Debt" : "Asset", `updated ${formatDate(latest.date)}`, deltaText].filter(Boolean).join(" · ")}
+                  summary={
+                    <>
+                      {isDebt ? "Debt" : "Asset"} · updated {formatDate(latest.date)}
+                      {deltaNode && <> · {deltaNode}</>}
+                    </>
+                  }
                   trailing={
                     <span className={isDebt ? styles.debtColor : undefined}>{formatCurrency(Math.abs(latest.balance))}</span>
                   }

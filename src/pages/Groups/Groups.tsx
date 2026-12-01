@@ -90,7 +90,8 @@ const describeSpan = (g: GroupSummary): string => {
 
 const GroupCard = ({ group }: { group: GroupSummary }) => {
   const navigate = useNavigate();
-  const reimbursed = group.total < 0;
+  const reserved = group.name === INCOME_GROUP || group.name === SAVINGS_GROUP;
+  const reimbursed = group.total < 0 && !reserved;
   const valueClass =
     group.name === INCOME_GROUP
       ? styles.valuePos

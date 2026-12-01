@@ -59,6 +59,18 @@
   color: var(--fg-error);
 }
 
+.positiveColor {
+  color: var(--fg-success);
+}
+
+.deltaUp {
+  color: var(--fg-success);
+}
+
+.deltaDown {
+  color: var(--fg-error);
+}
+
 .sectionTitle {
   font-size: 0.95rem;
   font-weight: 600;

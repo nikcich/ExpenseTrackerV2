@@ -528,6 +528,17 @@
   font-variant-numeric: tabular-nums;
 }
 
+.netWorthValue,
+.accountBalance {
+  &.valuePos {
+    color: var(--fg-success);
+  }
+
+  &.valueNeg {
+    color: var(--fg-error);
+  }
+}
+
 @include mobile {
   .summaryCard {
     flex: 1 1 calc(50% - 0.5rem);
