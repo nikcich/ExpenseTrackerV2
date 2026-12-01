@@ -8,6 +8,7 @@ import { formatCurrency, formatDate } from "@/utils/utils";
 import { computeRsuPortfolioValue } from "@/utils/rsu-forecast";
 import { Sparkline } from "@/components/Sparkline/Sparkline";
 import { GenericPage } from "@/components/GenericPage/GenericPage";
+import { SummaryPanel } from "@/components/SummaryPanel/SummaryPanel";
 import {
   NumberInput,
   RecordActions,
@@ -167,34 +168,31 @@ export function Accounts() {
     <GenericPage title="Accounts" hasRange={false} needsData={false}>
       <div className={styles.page}>
         {(accounts.length > 0 || rsuValue > 0) && (
-          <div className={styles.summaryRow}>
-            <div className={styles.summaryCard}>
-              <span className={styles.summaryCardTitle}>Net worth</span>
-              <span className={`${styles.netWorthValue} ${totals.net < 0 ? styles.debtColor : styles.positiveColor}`}>
-                {formatCurrency(totals.net)}
-              </span>
-              <span className={styles.summaryCaption}>
-                {formatCurrency(totals.assets)} assets − {formatCurrency(totals.debts)} debts
-              </span>
-            </div>
-            <div className={styles.summaryCard}>
-              <span className={styles.summaryCardTitle}>Assets</span>
-              <span className={`${styles.summaryValue} ${totals.assets > 0 ? styles.positiveColor : ""}`}>
-                {formatCurrency(totals.assets)}
-              </span>
-              <span className={styles.summaryCaption}>
-                {plural(assetCount, "account", "accounts")}
-                {rsuValue > 0 ? ` · includes ${formatCurrency(rsuValue)} in RSUs` : ""}
-              </span>
-            </div>
-            <div className={styles.summaryCard}>
-              <span className={styles.summaryCardTitle}>Debts</span>
-              <span className={`${styles.summaryValue} ${totals.debts > 0 ? styles.debtColor : ""}`}>
-                {formatCurrency(totals.debts)}
-              </span>
-              <span className={styles.summaryCaption}>{plural(debtCount, "account", "accounts")}</span>
-            </div>
-          </div>
+          <SummaryPanel
+            metrics={[
+              {
+                key: "net",
+                label: "Net worth",
+                value: formatCurrency(totals.net),
+                tone: totals.net < 0 ? "neg" : "pos",
+                sub: `${formatCurrency(totals.assets)} assets − ${formatCurrency(totals.debts)} debts`,
+              },
+              {
+                key: "assets",
+                label: "Assets",
+                value: formatCurrency(totals.assets),
+                tone: totals.assets > 0 ? "pos" : undefined,
+                sub: `${plural(assetCount, "account", "accounts")}${rsuValue > 0 ? ` · includes ${formatCurrency(rsuValue)} in RSUs` : ""}`,
+              },
+              {
+                key: "debts",
+                label: "Debts",
+                value: formatCurrency(totals.debts),
+                tone: totals.debts > 0 ? "neg" : undefined,
+                sub: plural(debtCount, "account", "accounts"),
+              },
+            ]}
+          />
         )}
 
         <RecordSection

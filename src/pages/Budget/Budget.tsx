@@ -4,6 +4,7 @@ import { SegmentGroup } from "@chakra-ui/react";
 import { format, getDaysInMonth } from "date-fns";
 import { FiChevronLeft, FiChevronRight } from "react-icons/fi";
 import { GenericPage } from "@/components/GenericPage/GenericPage";
+import { SummaryPanel } from "@/components/SummaryPanel/SummaryPanel";
 import { BreakdownToggle, type Breakdown } from "@/components/charts/BreakdownToggle";
 import {
   NumberInput,
@@ -214,38 +215,46 @@ export function Budget() {
       }
     >
       <div className={styles.page}>
-        <div className={styles.tileRow}>
-          {hasGroupBudgets && (
-            <div className={styles.tile}>
-              <span className={styles.tileLabel}>{remaining >= 0 ? "Remaining" : "Over budget"}</span>
-              <span className={`${styles.tileValue} ${remaining >= 0 ? styles.positive : styles.negative}`}>
-                {formatCurrency(Math.abs(remaining))}
-              </span>
-              <span className={styles.tileCaption}>
-                of {formatCurrency(plan.totals.budget)} budgeted
-                {daysLeft === null ? "" : daysLeft === 0 ? " · last day of the month" : ` · ${daysLeft} ${daysLeft === 1 ? "day" : "days"} left`}
-              </span>
-            </div>
-          )}
-          <div className={styles.tile}>
-            <span className={styles.tileLabel}>Spent</span>
-            <span className={styles.tileValue}>{formatCurrency(plan.totals.actual)}</span>
-            <span className={styles.tileCaption}>
-              {hasGroupBudgets && unbudgetedSpending > 0
-                ? `${formatCurrency(unbudgetedSpending)} outside your budgets`
-                : periodLabel}
-            </span>
-          </div>
-          {showForecast && (
-            <div className={styles.tile}>
-              <span className={styles.tileLabel}>Forecast</span>
-              <span className={styles.tileValue}>{formatCurrency(plan.totals.forecast)}</span>
-              <span className={styles.tileCaption}>
-                planned spending · {formatCurrency(plan.income.actual)} of {formatCurrency(plan.income.forecast)} income
-              </span>
-            </div>
-          )}
-        </div>
+        <SummaryPanel
+          metrics={[
+            ...(hasGroupBudgets
+              ? [
+                  {
+                    key: "remaining",
+                    label: remaining >= 0 ? "Remaining" : "Over budget",
+                    value: formatCurrency(Math.abs(remaining)),
+                    tone: remaining >= 0 ? ("pos" as const) : ("neg" as const),
+                    sub: `of ${formatCurrency(plan.totals.budget)} budgeted${
+                      daysLeft === null
+                        ? ""
+                        : daysLeft === 0
+                          ? " · last day of the month"
+                          : ` · ${daysLeft} ${daysLeft === 1 ? "day" : "days"} left`
+                    }`,
+                  },
+                ]
+              : []),
+            {
+              key: "spent",
+              label: "Spent",
+              value: formatCurrency(plan.totals.actual),
+              sub:
+                hasGroupBudgets && unbudgetedSpending > 0
+                  ? `${formatCurrency(unbudgetedSpending)} outside your budgets`
+                  : periodLabel,
+            },
+            ...(showForecast
+              ? [
+                  {
+                    key: "forecast",
+                    label: "Forecast",
+                    value: formatCurrency(plan.totals.forecast),
+                    sub: `planned spending · ${formatCurrency(plan.income.actual)} of ${formatCurrency(plan.income.forecast)} income`,
+                  },
+                ]
+              : []),
+          ]}
+        />
 
         <RecordSection
           title="Budgets"
