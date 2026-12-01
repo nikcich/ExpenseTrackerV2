@@ -3,11 +3,11 @@ import { computeRsuPortfolioValue } from "@/utils/rsu-forecast";
 import { useCallback, useEffect, useMemo, useState, useDeferredValue, memo } from "react";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { SegmentGroup } from "@chakra-ui/react";
-import { SummaryCards, type SummaryKey } from "./SummaryCards";
+import { SummaryCards, type SummaryKey } from "@/components/SummaryPanel/SummaryCards";
 import { HeadsUp } from "./HeadsUp";
 import { Sparkline } from "@/components/Sparkline/Sparkline";
 import { NetSparkline } from "./NetSparkline";
-import { DonutChart } from "./DonutChart";
+import { DonutChart } from "@/components/DonutChart/DonutChart";
 import { indexExpenses, periodData, periodItems, ytdThrough, buildComparison, EMPTY_DATA, type OverviewMode } from "./utils";
 import { endOfMonth, getLast12Months, getLastNYears } from "@/utils/periods";
 import { useSettingsStore } from "@/store/SettingsStore";
@@ -22,7 +22,7 @@ import { Pages } from "@/types/routes";
 import { useNavigate } from "react-router-dom";
 import { GenericPage } from "@/components/GenericPage/GenericPage";
 import { RecordList, RecordRow, RecordSection } from "@/components/RecordList/RecordList";
-import { FiChevronLeft, FiChevronRight } from "react-icons/fi";
+import { FiChevronRight } from "react-icons/fi";
 import { format, subMonths } from "date-fns";
 import { setSelection } from "@/store/SelectionStore";
 import { enableOverlay, Overlay } from "@/store/OverlayStore";
@@ -32,6 +32,7 @@ const YEARS_SHOWN = 5;
 const LAST_INDEX = { MONTHLY: 11, YEARLY: YEARS_SHOWN - 1, ALL: 0 } as const;
 const LARGEST_COUNT = 5;
 import styles from "./Overview.module.scss";
+import { PeriodStepper } from "@/components/PeriodStepper/PeriodStepper";
 
 type NetWorthSummary = {
   rsu: number;
@@ -377,25 +378,14 @@ function OverviewContent() {
       actions={
         <div className={styles.headerActions}>
           {mode !== "ALL" && (
-            <div className={styles.stepper}>
-              <button
-                className={styles.stepBtn}
-                onClick={() => setSelectedIndex(Math.max(0, index - 1))}
-                disabled={index === 0}
-                aria-label="Previous period"
-              >
-                <FiChevronLeft />
-              </button>
-              <span className={styles.stepLabel}>{formatPeriodLabel(periods[index])}</span>
-              <button
-                className={styles.stepBtn}
-                onClick={() => setSelectedIndex(Math.min(periods.length - 1, index + 1))}
-                disabled={index === periods.length - 1}
-                aria-label="Next period"
-              >
-                <FiChevronRight />
-              </button>
-            </div>
+            <PeriodStepper
+              label={formatPeriodLabel(periods[index])}
+              onPrev={() => setSelectedIndex(Math.max(0, index - 1))}
+              canPrev={index !== 0}
+              onNext={() => setSelectedIndex(Math.min(periods.length - 1, index + 1))}
+              canNext={index !== periods.length - 1}
+              mobileMinLabelWidth="4.4rem"
+            />
           )}
           <SegmentGroup.Root size={isMobile ? "sm" : "md"} value={mode} onValueChange={(e) => changeMode(e.value as OverviewMode)}>
             <SegmentGroup.Indicator />

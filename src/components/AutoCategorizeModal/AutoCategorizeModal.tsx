@@ -15,6 +15,7 @@ import { useAllGroups, useAllTags } from "@/utils/tags";
 import { INCOME_GROUP, SAVINGS_GROUP } from "@/utils/expense-utils";
 import { useExpenseTrackerService } from "@/services/ServiceProvider";
 import styles from "./AutoCategorizeModal.module.scss";
+import { plural } from "@/utils/text";
 
 type Cluster = {
   key: string;
@@ -27,8 +28,6 @@ type Cluster = {
 };
 
 type LastAction = { originals: Expense[]; label: string };
-
-const plural = (n: number, one: string, many: string) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
 const formatSpan = (first: Date, last: Date) => {
   const a = format(first, "MMM yyyy");

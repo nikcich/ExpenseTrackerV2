@@ -3,18 +3,19 @@ import { CoreTable } from "@/components/DataTable/DataTable";
 import { EmptyState } from "@/components/ui/empty-state";
 import { LineChart } from "@/components/charts/LineChart";
 import { BreakdownToggle, Breakdown } from "@/components/charts/BreakdownToggle";
-import { DonutChart } from "@/pages/Overview/DonutChart";
+import { DonutChart } from "@/components/DonutChart/DonutChart";
 import { Expense } from "@/types/types";
 import { byGroup, getExpenseKind, ExpenseKind, tagLabel } from "@/utils/expense-utils";
-import { FiChevronLeft, FiChevronRight, FiInbox } from "react-icons/fi";
+import { FiInbox } from "react-icons/fi";
 import { format } from "date-fns";
-import { SummaryCards } from "@/pages/Overview/SummaryCards";
+import { SummaryCards } from "@/components/SummaryPanel/SummaryCards";
 import { SummaryPanel, type PanelMetric } from "@/components/SummaryPanel/SummaryPanel";
 import { RecordList, RecordRow, RecordSection } from "@/components/RecordList/RecordList";
 import { setSelection } from "@/store/SelectionStore";
 import { enableOverlay, Overlay } from "@/store/OverlayStore";
 import { formatCurrency, parseLocalDate } from "@/utils/utils";
 import styles from "./InsightsView.module.scss";
+import { PeriodStepper } from "@/components/PeriodStepper/PeriodStepper";
 
 const isIncomeItem = (e: Expense) => getExpenseKind(e) === "income";
 const isSavingsItem = (e: Expense) => getExpenseKind(e) === "savings";
@@ -242,25 +243,14 @@ export function InsightsView({
           </span>
         )}
         {distinctMonths.length > 1 && (
-          <div className={styles.stepper}>
-            <button
-              className={styles.stepBtn}
-              onClick={() => goToPeriod(periodIndex - 1)}
-              disabled={periodIndex === 0}
-              aria-label="Previous period"
-            >
-              <FiChevronLeft />
-            </button>
-            <span className={styles.stepLabel}>{periodLabel}</span>
-            <button
-              className={styles.stepBtn}
-              onClick={() => goToPeriod(periodIndex + 1)}
-              disabled={periodIndex === distinctMonths.length}
-              aria-label="Next period"
-            >
-              <FiChevronRight />
-            </button>
-          </div>
+          <PeriodStepper
+            className={styles.stepperEnd}
+            label={periodLabel}
+            onPrev={() => goToPeriod(periodIndex - 1)}
+            canPrev={periodIndex !== 0}
+            onNext={() => goToPeriod(periodIndex + 1)}
+            canNext={periodIndex !== distinctMonths.length}
+          />
         )}
       </div>
 

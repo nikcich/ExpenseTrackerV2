@@ -1,0 +1,16 @@
+// The standard scrolling page body: horizontal gutter from --page-pad-x, children never collapse
+// inside the fixed-height column. Use `@include page;` or `@include page(2rem)` for a different gap.
+@mixin page($gap: 1.5rem) {
+  padding: 1.5rem var(--page-pad-x) 2.5rem;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: $gap;
+  overflow-y: auto;
+  box-sizing: border-box;
+  text-align: left;
+
+  > * {
+    flex-shrink: 0;
+  }
+}

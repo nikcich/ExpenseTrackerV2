@@ -26,6 +26,7 @@ import {
   type AccountHistory,
 } from "./accountsPageUtils";
 import styles from "./Accounts.module.scss";
+import { plural } from "@/utils/text";
 
 type AccountType = "asset" | "debt";
 
@@ -39,8 +40,6 @@ const emptyEntry = (): EntryForm => ({ id: null, balance: 0, date: today(), note
 const emptyAccount = (): NewAccountForm => ({ name: "", type: "asset", balance: 0, date: today(), notes: "" });
 
 const accountType = (history: AccountHistory): AccountType => (history.snapshots[0]?.type === "debt" ? "debt" : "asset");
-
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 const HistoryItem = ({
   snapshot,

@@ -2,7 +2,7 @@ import { memo, useMemo, useState } from "react";
 import * as d3 from "d3";
 import { formatCurrency } from "@/utils/utils";
 import { colorForName } from "@/utils/colors";
-import styles from "./Overview.module.scss";
+import styles from "./DonutChart.module.scss";
 
 const VB = 200;
 const VB_RADIUS = VB / 2;

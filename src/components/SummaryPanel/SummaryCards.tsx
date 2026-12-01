@@ -1,6 +1,6 @@
 import { memo } from "react";
 import { Delta } from "./Delta";
-import { SummaryPanel, type PanelMetric } from "@/components/SummaryPanel/SummaryPanel";
+import { SummaryPanel, type PanelMetric } from "./SummaryPanel";
 import { formatCurrency } from "@/utils/utils";
 
 export type SummaryKey = "income" | "spent" | "net" | "savings";
@@ -57,7 +57,7 @@ export const SummaryCards = memo(function SummaryCards({
     hint,
     sub: (
       <>
-        {comparisonLabel && <Delta chip current={value} previous={prev} goodUp={goodUp} />}
+        {comparisonLabel && <Delta current={value} previous={prev} goodUp={goodUp} />}
         {extra && <span>{extra}</span>}
       </>
     ),

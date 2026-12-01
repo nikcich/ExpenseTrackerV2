@@ -1,0 +1,48 @@
+@use "breakpoints" as *;
+
+.stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+}
+
+.stepBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.8rem;
+  height: 1.8rem;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: var(--fg-muted);
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    background: var(--bg-sunken);
+    color: var(--fg-default);
+  }
+
+  &:disabled {
+    opacity: 0.3;
+    cursor: default;
+  }
+
+  @include mobile {
+    width: 2.4rem;
+    height: 2.4rem;
+  }
+}
+
+.stepLabel {
+  min-width: var(--step-min, 5.5rem);
+  text-align: center;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--fg-default);
+  font-variant-numeric: tabular-nums;
+
+  @include mobile {
+    min-width: var(--step-min-mobile, var(--step-min, 5.5rem));
+  }
+}

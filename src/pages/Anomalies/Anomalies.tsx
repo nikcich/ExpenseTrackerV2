@@ -17,6 +17,7 @@ import { enableOverlay, Overlay } from "@/store/OverlayStore";
 import { Pages } from "@/types/routes";
 import { dateRangeRules, categoryRule, FilterRule } from "@/utils/custom-filter";
 import styles from "./Anomalies.module.scss";
+import { plural } from "@/utils/text";
 
 type Order = "NEWEST" | "BIGGEST";
 
@@ -30,8 +31,6 @@ const monthRange = (month: string): { start: string; end: string } => {
   const lastDay = new Date(y, m, 0).getDate();
   return { start: `${month}-01`, end: `${month}-${pad2(lastDay)}` };
 };
-
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 const describe = (a: Anomaly) =>
   `${a.multiplier.toFixed(1)}× your usual ${formatCurrency(a.typical)} · ${formatCurrency(a.excess)} more`;

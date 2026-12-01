@@ -15,6 +15,7 @@ import { enableOverlay, Overlay } from "@/store/OverlayStore";
 import { Pages } from "@/types/routes";
 import type { Expense } from "@/types/types";
 import styles from "./HeadsUp.module.scss";
+import { plural } from "@/utils/text";
 
 type Tone = "bad" | "warn" | "good" | "info";
 
@@ -30,8 +31,6 @@ type Item = {
 const WARN_AT = 0.85;
 const SEVERITY: Record<Tone, number> = { bad: 0, warn: 1, info: 2, good: 3 };
 const MAX_ITEMS = 4;
-
-const plural = (n: number, one: string, many: string) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
 const useForecastWarning = (enabled: boolean): Item | null => {
   const navigate = useNavigate();

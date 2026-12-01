@@ -11,6 +11,7 @@ import type {
   ShareTransferSummary,
   Unsubscribe,
 } from "./ExpenseTrackerService";
+import { plural } from "@/utils/text";
 
 type Store = Record<string, unknown>;
 
@@ -55,8 +56,6 @@ const fail = <T>(header: string, status = 500): Response<T> => ({ status, header
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const clone = <T>(value: T): T => structuredClone(value);
 const randomId = () => Math.random().toString(16).slice(2, 10);
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-
 const asRecord = (value: unknown): Record<string, unknown> =>
   value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
 

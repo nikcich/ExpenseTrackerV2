@@ -9,6 +9,16 @@ export type ChartWidgetType =
   | "year-to-date"
   | "sankey";
 
+/** Plain-language names, kept next to the type so pages can name a chart without loading its widget. */
+export const CHART_LABELS: Record<ChartWidgetType, string> = {
+  "income-vs-expenses": "Income vs. expenses",
+  "average-spending": "Average monthly spending",
+  "date-grouped": "Money in & out over time",
+  "tag-stacked": "Spending by category",
+  "year-to-date": "Year over year",
+  sankey: "Where your money goes",
+};
+
 type ChartsState = {
   modes: Partial<Record<ChartWidgetType, Mode>>;
 };

@@ -16,6 +16,7 @@ import { getExpenseKind, INCOME_GROUP, SAVINGS_GROUP } from "@/utils/expense-uti
 import { formatCurrency, parseLocalDate } from "@/utils/utils";
 import { useExpenseTrackerService } from "@/services/ServiceProvider";
 import styles from "./Groups.module.scss";
+import { plural } from "@/utils/text";
 
 const RESERVED: string[] = [INCOME_GROUP, SAVINGS_GROUP];
 const TOP_TAGS = 3;
@@ -30,8 +31,6 @@ type GroupSummary = {
   end: Date;
   topTags: TagShare[];
 };
-
-const plural = (n: number, one: string, many: string) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
 const topTagShares = (items: Expense[]): TagShare[] => {
   const byTag = new Map<string, number>();

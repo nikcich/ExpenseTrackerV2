@@ -1,18 +1,8 @@
 @use "breakpoints" as *;
+@use "page" as *;
 
 .page {
-  padding: 1.5rem var(--page-pad-x) 2.5rem;
-  display: flex;
-  flex-direction: column;
-  gap: 1.25rem;
-  height: 100%;
-  overflow-y: auto;
-  box-sizing: border-box;
-  text-align: left;
-
-  > * {
-    flex-shrink: 0;
-  }
+  @include page(1.25rem);
 }
 
 .emptyState {
@@ -133,45 +123,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.stepper {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.15rem;
-  margin-left: auto;
-}
-
-.stepBtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 1.8rem;
-  height: 1.8rem;
-  border-radius: 999px;
-  border: none;
-  background: transparent;
-  color: var(--fg-muted);
-  cursor: pointer;
-
-  &:hover:not(:disabled) {
-    background: var(--bg-sunken);
-    color: var(--fg-default);
-  }
-
-  &:disabled {
-    opacity: 0.3;
-    cursor: default;
-  }
-}
-
-.stepLabel {
-  min-width: 5.5rem;
-  text-align: center;
-  font-size: 0.9rem;
-  font-weight: 600;
-  color: var(--fg-default);
-  font-variant-numeric: tabular-nums;
-}
-
 .cardCount {
   margin-left: 0.35rem;
   font-weight: 400;
@@ -194,9 +145,6 @@
   }
 }
 
-@include mobile {
-  .stepBtn {
-    width: 2.4rem;
-    height: 2.4rem;
-  }
+.stepperEnd {
+  margin-left: auto;
 }

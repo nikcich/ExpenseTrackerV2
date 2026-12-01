@@ -5,8 +5,7 @@ import type { LegacyDataState } from "@/services/ExpenseTrackerService";
 import { enableOverlay, Overlay } from "@/store/OverlayStore";
 import { toaster } from "@/components/ui/toaster";
 import { Group, Row } from "./SettingsParts";
-
-const plural = (n: number, one: string, many: string) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
+import { plural } from "@/utils/text";
 
 export function LegacyMigrationRow() {
   const service = useExpenseTrackerService();

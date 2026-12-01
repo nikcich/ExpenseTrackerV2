@@ -1,7 +1,7 @@
 import { useState, useMemo, useCallback } from "react";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { Button } from "@chakra-ui/react";
-import { FiChevronLeft, FiChevronRight, FiDownload } from "react-icons/fi";
+import { FiDownload } from "react-icons/fi";
 import {
   NumberInput,
   RecordActions,
@@ -23,6 +23,7 @@ import { BarChart } from "@/components/charts/BarChart";
 import { toaster } from "@/components/ui/toaster";
 import { downloadSsdiReport, type SsdiReportData, type SsdiReportYear } from "@/utils/ssdi-report";
 import styles from "./SSDI.module.scss";
+import { PeriodStepper } from "@/components/PeriodStepper/PeriodStepper";
 
 const formatDate = (d: string) =>
   d ? new Date(d.length === 10 ? `${d}T00:00:00` : d).toLocaleDateString("en-US", { month: "2-digit", day: "2-digit", year: "numeric" }) : "\u2014";
@@ -217,25 +218,16 @@ export function SSDI() {
       needsData={false}
       actions={
         <div className={styles.headerActions}>
-          <div className={styles.stepper}>
-            <button
-              className={styles.stepBtn}
-              onClick={() => setYear(availableYears[yearIndex - 1])}
-              disabled={yearIndex <= 0}
-              aria-label="Previous year"
-            >
-              <FiChevronLeft />
-            </button>
-            <span className={styles.stepLabel}>{year}</span>
-            <button
-              className={styles.stepBtn}
-              onClick={() => setYear(availableYears[yearIndex + 1])}
-              disabled={yearIndex === availableYears.length - 1}
-              aria-label="Next year"
-            >
-              <FiChevronRight />
-            </button>
-          </div>
+          <PeriodStepper
+            label={String(year)}
+            onPrev={() => setYear(availableYears[yearIndex - 1])}
+            canPrev={!(yearIndex <= 0)}
+            onNext={() => setYear(availableYears[yearIndex + 1])}
+            canNext={yearIndex !== availableYears.length - 1}
+            prevLabel="Previous year"
+            nextLabel="Next year"
+            minLabelWidth="3.5rem"
+          />
           <Button size="sm" variant="outline" onClick={() => setExportOpen(true)}>
             <FiDownload /> Export PDF
           </Button>

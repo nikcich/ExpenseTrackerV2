@@ -12,10 +12,9 @@ import {
   useRecordEditor,
 } from "@/components/RecordList/RecordList";
 import { grantsUsingStock, formatRsuMoney } from "./rsuPageUtils";
+import { plural } from "@/utils/text";
 
 const emptyStock = (): Partial<Stock> => ({ ticker: "", currentPrice: 0 });
-
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 export function StocksSection({
   stocks,

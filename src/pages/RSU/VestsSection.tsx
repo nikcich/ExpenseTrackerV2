@@ -12,10 +12,9 @@ import {
   recordInputClass,
   useRecordEditor,
 } from "@/components/RecordList/RecordList";
+import { plural } from "@/utils/text";
 
 const emptyVest = (): Partial<RsuVest> => ({ grantId: "", vestDate: "", shares: 0 });
-
-const plural = (n: number, one: string, many: string) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
 export function VestsSection({
   vests,

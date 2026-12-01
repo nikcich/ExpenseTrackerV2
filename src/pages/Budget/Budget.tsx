@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { SegmentGroup } from "@chakra-ui/react";
 import { format, getDaysInMonth } from "date-fns";
-import { FiChevronLeft, FiChevronRight } from "react-icons/fi";
+import { FiChevronRight } from "react-icons/fi";
 import { GenericPage } from "@/components/GenericPage/GenericPage";
 import { SummaryPanel } from "@/components/SummaryPanel/SummaryPanel";
 import { BreakdownToggle, type Breakdown } from "@/components/charts/BreakdownToggle";
@@ -27,6 +27,7 @@ import { formatCurrency } from "@/utils/utils";
 import type { BudgetKind, BudgetLine } from "@/types/types";
 import { Pages } from "@/types/routes";
 import styles from "./Budget.module.scss";
+import { PeriodStepper } from "@/components/PeriodStepper/PeriodStepper";
 
 type Span = "MONTH" | "YTD";
 
@@ -181,25 +182,15 @@ export function Budget() {
       needsData={false}
       actions={
         <div className={styles.headerActions}>
-          <div className={styles.stepper}>
-            <button
-              className={styles.stepBtn}
-              onClick={() => setSelectedIndex(Math.max(0, selectedIndex - 1))}
-              disabled={selectedIndex === 0}
-              aria-label="Previous month"
-            >
-              <FiChevronLeft />
-            </button>
-            <span className={styles.stepLabel}>{format(selectedMonth, "MMM yyyy")}</span>
-            <button
-              className={styles.stepBtn}
-              onClick={() => setSelectedIndex(Math.min(monthOptions.length - 1, selectedIndex + 1))}
-              disabled={selectedIndex === monthOptions.length - 1}
-              aria-label="Next month"
-            >
-              <FiChevronRight />
-            </button>
-          </div>
+          <PeriodStepper
+            label={format(selectedMonth, "MMM yyyy")}
+            onPrev={() => setSelectedIndex(Math.max(0, selectedIndex - 1))}
+            canPrev={selectedIndex !== 0}
+            onNext={() => setSelectedIndex(Math.min(monthOptions.length - 1, selectedIndex + 1))}
+            canNext={selectedIndex !== monthOptions.length - 1}
+            prevLabel="Previous month"
+            nextLabel="Next month"
+          />
           <SegmentGroup.Root value={span} onValueChange={(e) => setSpan(e.value as Span)}>
             <SegmentGroup.Indicator />
             <SegmentGroup.Items
