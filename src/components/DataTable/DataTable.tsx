@@ -8,7 +8,7 @@ import {
   useState,
 } from "react";
 import { Expense, Tag } from "@/types/types";
-import { getExpenseKind, ExpenseKind } from "@/utils/expense-utils";
+import { getExpenseKind, ExpenseKind, compareDates } from "@/utils/expense-utils";
 import { Tag as TagComp } from "@chakra-ui/react";
 import { FaChevronDown } from "react-icons/fa";
 import { FaChevronUp } from "react-icons/fa";
@@ -57,21 +57,6 @@ const TagsCell = ({ tags }: { tags: Tag[] }) => {
 
 type SortKey = keyof Expense;
 type SortDirection = "asc" | "desc";
-
-const compareDates = (
-  date1: string,
-  date2: string,
-  order: SortDirection
-): number => {
-  const date1Obj = new Date(date1);
-  const date2Obj = new Date(date2);
-
-  if (order === "asc") {
-    return date1Obj < date2Obj ? -1 : 1;
-  } else {
-    return date1Obj > date2Obj ? -1 : 1;
-  }
-};
 
 const ROW_HEIGHT = 70;
 const MOBILE_ROW_HEIGHT = 68;

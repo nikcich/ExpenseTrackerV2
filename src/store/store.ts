@@ -1,4 +1,4 @@
-import { BalanceSnapshot, BudgetLine, BudgetMap, BalanceSnapshotsMap, DynamicCsvDefinition, ForecastConfigData, Grant, GrantMap, ImportHistory, KnownStoreKeys, RsuVest, RsuVestsMap, RsuSettlement, RsuSettlementsMap, Sale, SalesMap, SsdiConfig, SsdiPayPeriod, Stock, StockMap, StoreExpenseMap } from "../types/types";
+import { BalanceSnapshot, BudgetLine, Expense, BudgetMap, BalanceSnapshotsMap, DynamicCsvDefinition, ForecastConfigData, Grant, GrantMap, ImportHistory, KnownStoreKeys, RsuVest, RsuVestsMap, RsuSettlement, RsuSettlementsMap, Sale, SalesMap, SsdiConfig, SsdiPayPeriod, Stock, StockMap, StoreExpenseMap } from "../types/types";
 import { createDebouncedObservableHook, createObservableHook, createStoreHook } from "../utils/utils";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { BehaviorSubject } from "rxjs";
@@ -20,12 +20,20 @@ const [useExpensesStoreInner, expenses$] =
     defaultValue: {},
   });
 
+const EMPTY_EXPENSES: StoreExpenseMap = {};
+
+// One shared array, rebuilt once per data change. Every component reads this same array, so memoized
+// work downstream (filters, totals, indexes) is reused instead of redone on each render.
+const expenseList$ = new BehaviorSubject<Expense[]>([]);
+expenses$.subscribe((map) => expenseList$.next(Object.values(map ?? EMPTY_EXPENSES)));
+
 const useExpensesStore = () => {
   const { setValue, value } = useExpensesStoreInner();
-  const realValue = value ?? {};
+  // `value` (the map) only changes identity when the data really changes; it triggers the re-read.
+  const list = useMemo(() => expenseList$.getValue(), [value]);
 
   return {
-    value: Object.values(realValue),
+    value: list,
     setValue,
   };
 };

@@ -19,7 +19,7 @@ import { useBudgets, useForecastConfig } from "@/store/store";
 import { useSettingsStore } from "@/store/SettingsStore";
 import { setNavFilter } from "@/store/NavFilterStore";
 import { useAllGroups, useAllTags } from "@/utils/tags";
-import { getLast12Months } from "@/pages/Overview/utils";
+import { getLast12Months, monthKey, pad2 } from "@/utils/periods";
 import { computePlanVsActual, UNGROUPED, type PlanRow } from "@/utils/plan-vs-actual";
 import type { CashFlowConfig, PayPeriod } from "@/utils/cash-flow-forecast";
 import { categoryRule, dateRangeRules, emptyGroupRule } from "@/utils/custom-filter";
@@ -34,8 +34,6 @@ type Draft = { kind: BudgetKind; name: string; monthly: number };
 
 const WARN_AT = 0.85;
 
-const pad = (n: number) => String(n).padStart(2, "0");
-const monthKey = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
 
 const monthsInSpan = (selected: Date, span: Span): string[] => {
   if (span === "MONTH") return [monthKey(selected)];
@@ -50,7 +48,7 @@ const monthBounds = (months: string[]): { start: string; end: string } => {
   const first = months[0];
   const [y, m] = months[months.length - 1].split("-").map(Number);
   const lastDay = new Date(y, m, 0).getDate();
-  return { start: `${first}-01`, end: `${months[months.length - 1]}-${pad(lastDay)}` };
+  return { start: `${first}-01`, end: `${months[months.length - 1]}-${pad2(lastDay)}` };
 };
 
 const suggestBudget = (actual: number, monthCount: number) =>

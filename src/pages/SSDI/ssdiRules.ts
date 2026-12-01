@@ -1,4 +1,5 @@
 import { SsdiPayPeriod, Expense } from "@/types/types";
+import { monthKey } from "@/utils/periods";
 
 export const TWP_LIMIT = 9;
 
@@ -23,10 +24,6 @@ function diffInDays(a: Date, b: Date): number {
 function parseLocalDate(dateStr: string): Date {
   const [year, month, day] = dateStr.split("-").map(Number);
   return new Date(year, month - 1, day);
-}
-
-function formatMonthKey(date: Date): string {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
 }
 
 export function formatMonthLabel(date: Date): string {
@@ -84,7 +81,7 @@ export function computeMonthlyRows(
       const daysInOverlap = diffInDays(overlapStart, overlapEnd) + 1;
 
       if (daysInOverlap > 0) {
-        const key = formatMonthKey(overlapStart);
+        const key = monthKey(overlapStart);
         const existing = earnedMap.get(key) ?? 0;
         earnedMap.set(key, existing + dailyRate * daysInOverlap);
       }
@@ -95,7 +92,7 @@ export function computeMonthlyRows(
     const expense = getExpenseById(period.depositExpenseId);
     if (expense) {
       const depositDate = new Date(expense.date);
-      const key = formatMonthKey(depositDate);
+      const key = monthKey(depositDate);
       const existing = depositMap.get(key) ?? 0;
       depositMap.set(key, existing + Math.abs(expense.amount));
     }
@@ -107,7 +104,7 @@ export function computeMonthlyRows(
   for (const key of allSortedKeys) {
     if ((earnedMap.get(key) ?? 0) <= sgaMonthlyAmount) continue;
     const [ky, km] = key.split("-").map(Number);
-    const windowStartKey = formatMonthKey(new Date(ky, km - TWP_WINDOW_MONTHS, 1));
+    const windowStartKey = monthKey(new Date(ky, km - TWP_WINDOW_MONTHS, 1));
     const exceededCount = allSortedKeys.filter(
       (k) => k >= windowStartKey && k <= key && (earnedMap.get(k) ?? 0) > sgaMonthlyAmount,
     ).length;
@@ -120,7 +117,7 @@ export function computeMonthlyRows(
   for (const [key, count] of exceededCountMap) {
     if (count !== TWP_LIMIT) continue;
     const [ty, tm] = key.split("-").map(Number);
-    const periodKeys = [1, 2, 3].map((i) => formatMonthKey(new Date(ty, tm - 1 + i, 1)));
+    const periodKeys = [1, 2, 3].map((i) => monthKey(new Date(ty, tm - 1 + i, 1)));
     periodKeys.forEach((k) => cessationPeriodKeys.add(k));
     if (cessationKey === null) {
       cessationKey = periodKeys[0];
@@ -144,7 +141,7 @@ export function computeMonthlyRows(
   if (allSortedKeys.length > 0) {
     const latestKey = allSortedKeys[allSortedKeys.length - 1];
     const [latestY, latestM] = latestKey.split("-").map(Number);
-    const twpWindowStartKey = formatMonthKey(new Date(latestY, latestM - TWP_WINDOW_MONTHS, 1));
+    const twpWindowStartKey = monthKey(new Date(latestY, latestM - TWP_WINDOW_MONTHS, 1));
     twpCount = allSortedKeys.filter(
       (k) => k >= twpWindowStartKey && k <= latestKey && statusMap.get(k) === "twp",
     ).length;

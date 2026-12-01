@@ -10,6 +10,7 @@ import { RecordList, RecordRow } from "@/components/RecordList/RecordList";
 import { useExpenses } from "@/hooks/expenses";
 import { detectAnomalies, Anomaly } from "@/utils/anomalies";
 import { formatCurrency } from "@/utils/utils";
+import { pad2 } from "@/utils/periods";
 import { useSettingsStore } from "@/store/SettingsStore";
 import { setNavFilter } from "@/store/NavFilterStore";
 import { enableOverlay, Overlay } from "@/store/OverlayStore";
@@ -23,12 +24,11 @@ const monthDate = (month: string) => new Date(`${month}-01T00:00:00`);
 const monthLabel = (month: string): string => format(monthDate(month), "MMMM yyyy");
 const shortMonth = (month: string): string => format(monthDate(month), "MMM yyyy");
 
-const pad = (n: number) => String(n).padStart(2, "0");
 
 const monthRange = (month: string): { start: string; end: string } => {
   const [y, m] = month.split("-").map(Number);
   const lastDay = new Date(y, m, 0).getDate();
-  return { start: `${month}-01`, end: `${month}-${pad(lastDay)}` };
+  return { start: `${month}-01`, end: `${month}-${pad2(lastDay)}` };
 };
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
