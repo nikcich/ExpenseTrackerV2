@@ -8,8 +8,21 @@ use std::sync::Arc;
 use tauri::Manager;
 use tauri_plugin_store::StoreExt;
 
+// WebKitGTK's DMA-BUF renderer hangs the web process inside the proprietary NVIDIA driver,
+// freezing the UI; fall back to the shared-memory renderer there unless the user chose otherwise.
+#[cfg(target_os = "linux")]
+fn avoid_nvidia_webkit_hang() {
+    let nvidia = std::path::Path::new("/proc/driver/nvidia").exists();
+    if nvidia && std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
+        std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[cfg(target_os = "linux")]
+    avoid_nvidia_webkit_hang();
+
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
